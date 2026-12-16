@@ -50,7 +50,7 @@ i.e. they use K = parameters + 1.</p>
 {% for r in results %}
 <h2>{{ r.label }} <span class="meta">({{ r.name }})</span></h2>
 <p>{{ r.description }}</p>
-<p class="meta">n = {{ r.n }} points · {{ r.k }} parameters · R² = {{ '%.4f' % r.r2 }} · AICc = {{ '%.2f' % r.aicc }} · {{ r.ci_label }}: {{ r.ci_method }}</p>
+<p class="meta">n = {{ r.n }} points · {{ r.k }} parameters · R² = {{ '%.4f' % r.r2 }} · AICc = {{ '%.2f' % r.aicc }} · weighting: {{ r.weighting }} · {{ r.ci_label }}: {{ r.ci_method }}</p>
 <table>
   <tr><th>Parameter</th><th>Estimate</th><th>Std. error</th><th>Rel. error</th><th>{{ r.ci_label }} low</th><th>{{ r.ci_label }} high</th></tr>
   {% for p in r.params %}
@@ -69,6 +69,7 @@ i.e. they use K = parameters + 1.</p>
 Fitting: non-linear least squares (SciPy {{ scipy_version }}, trust-region reflective).
 Values are rounded to the precision of their standard error; "±" and "Std. error" are
 asymptotic standard errors. AICc and BIC count the residual variance as a parameter.
+An interval bound of ∞ means the data cannot limit the parameter on that side.
 Please cite kinetiq if these results contribute to a publication.
 Reproduce with: <code>{{ command }}</code>
 </footer>

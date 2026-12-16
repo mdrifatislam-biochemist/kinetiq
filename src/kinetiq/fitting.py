@@ -31,7 +31,7 @@ from scipy import optimize, stats
 
 from .models import Model, get_model
 
-__all__ = ["FitResult", "fit", "compare_models", "as_data_dict"]
+__all__ = ["FitResult", "fit", "compare_models", "as_data_dict", "WEIGHTINGS", "CI_METHODS"]
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +91,8 @@ class FitResult:
     bic: float
     bootstrap_samples: np.ndarray | None = None
     warnings: list[str] = field(default_factory=list)
+    weighting: str = "none"
+    sigma: np.ndarray | None = None  # relative SD of each point used for weighting
 
     # -- convenience ----------------------------------------------------------
     @property
@@ -138,6 +140,7 @@ class FitResult:
             f"Model: {self.model.name}  ({self.model.description})",
             f"n = {self.n} points, {self.k} parameters, R^2 = {self.r_squared:.4f}, "
             f"AICc = {self.aicc:.2f}",
+            f"Weighting: {WEIGHTING_LABELS[self.weighting]}",
             f"{pct}% confidence intervals: {self.ci_method}",
             "",
             f"{'parameter':<12}{'estimate':>14}{'std error':>16}{'CI low':>14}{'CI high':>14}",
@@ -159,17 +162,59 @@ class FitResult:
 # Information criteria
 # ---------------------------------------------------------------------------
 
-def information_criteria(rss: float, n: int, k: int) -> tuple[float, float, float]:
+def information_criteria(rss: float, n: int, k: int, sigma=None) -> tuple[float, float, float]:
     """AIC, AICc and BIC for a least-squares fit with ``k`` parameters.
 
     The error variance counts as one extra estimated parameter (K = k + 1).
+    For a weighted fit, ``rss`` is the weighted sum of squares and ``sigma``
+    the relative standard deviation of each point; the term 2*sum(ln sigma)
+    keeps the criteria comparable between models whose weights differ.
     """
     K = k + 1
     rss = max(rss, np.finfo(float).tiny)
-    aic = n * math.log(rss / n) + 2 * K
+    log_sigma = 2.0 * float(np.sum(np.log(sigma))) if sigma is not None else 0.0
+    aic = n * math.log(rss / n) + 2 * K + log_sigma
     aicc = aic + (2 * K * (K + 1)) / (n - K - 1) if n - K - 1 > 0 else math.inf
-    bic = n * math.log(rss / n) + K * math.log(n)
+    bic = n * math.log(rss / n) + K * math.log(n) + log_sigma
     return aic, aicc, bic
+
+
+# ---------------------------------------------------------------------------
+# Weighting
+# ---------------------------------------------------------------------------
+
+#: Weighting schemes: name -> exponent of the fitted value in the point's SD.
+#: "1/y": variance proportional to the rate (SD ~ sqrt(y), e.g. counting noise);
+#: "1/y2": SD proportional to the rate (constant coefficient of variation).
+WEIGHTINGS = {"none": 0.0, "1/y": 0.5, "1/y2": 1.0}
+WEIGHTING_LABELS = {"none": "none (ordinary least squares)", "1/y": "1/Y (variance proportional to Y)",
+                    "1/y2": "1/Y² (relative: SD proportional to Y)", "custom": "user-supplied sigma"}
+
+
+def _weight_sigma(fitted: np.ndarray, scheme: str) -> np.ndarray:
+    """Relative SD of each point from the *fitted* curve (not the noisy data)."""
+    power = WEIGHTINGS[scheme]
+    magnitude = np.abs(fitted)
+    floor = 1e-3 * float(np.max(magnitude)) if np.max(magnitude) > 0 else 1.0
+    return np.maximum(magnitude, floor) ** power
+
+
+def _weighted_fit(model: Model, data: dict, start, scheme: str):
+    """Iteratively reweighted least squares: weights follow the fitted curve.
+
+    Using the curve rather than the measured values avoids the bias that
+    noisy (or zero/negative) measurements would cause, as in GraphPad Prism.
+    """
+    popt, _ = _curve_fit(model, data, start)
+    sigma = None
+    for _ in range(50):
+        sigma = _weight_sigma(model.evaluate(data, popt), scheme)
+        new, _ = _curve_fit(model, data, popt, sigma)
+        change = np.max(np.abs(new - popt) / np.maximum(np.abs(popt), 1e-12))
+        popt = new
+        if change < 1e-9:
+            break
+    return popt, _weight_sigma(model.evaluate(data, popt), scheme)
 
 
 # ---------------------------------------------------------------------------
@@ -250,10 +295,42 @@ def _covariance(model: Model, data: dict, popt, rss: float, sigma=None):
     return cov, unidentifiable
 
 
-def _diagnostics(model: Model, data: dict, params: dict, stderr: dict) -> list[str]:
+def _heteroscedasticity(fitted, residuals, sigma) -> tuple[float, float] | None:
+    """Spearman correlation between |(weighted) residual| and the fitted value.
+
+    A significant positive correlation means the scatter grows with the
+    response, violating the equal-variance assumption of the fit.
+    """
+    if len(fitted) < 8:
+        return None
+    standardised = residuals / sigma if sigma is not None else residuals
+    if np.ptp(fitted) == 0 or np.ptp(np.abs(standardised)) == 0:
+        return None
+    rho, p = stats.spearmanr(np.abs(standardised), fitted)
+    return float(rho), float(p)
+
+
+def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
+                 fitted=None, sigma=None, weighting: str = "none") -> list[str]:
     """Plain-language warnings about fits that should not be trusted blindly."""
     msgs = []
     n, k = len(data[_response_column(model)]), len(params)
+    if fitted is not None:
+        het = _heteroscedasticity(fitted, data[_response_column(model)] - fitted, sigma)
+        if het and het[0] > 0 and het[1] < 0.05:
+            rho, pval = het
+            if weighting == "none":
+                msgs.append(
+                    f"The scatter of the data grows with the response (Spearman rho = {rho:.2f}, "
+                    f"p = {pval:.3f}), so the points do not all have the same uncertainty. Consider "
+                    f"weighted fitting: --weights 1/y2 if the error is a constant percentage, "
+                    f"or --weights 1/y if it grows more slowly."
+                )
+            else:
+                msgs.append(
+                    f"Even with {weighting} weighting the scatter still grows with the response "
+                    f"(Spearman rho = {rho:.2f}, p = {pval:.3f}); try a stronger weighting."
+                )
     if n < k + 3:
         msgs.append(f"Only {n} data points for {k} parameters; estimates will be very uncertain.")
     for p, v in params.items():
@@ -299,10 +376,15 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict) -> list[s
     return msgs
 
 
+CI_METHODS = ("asymptotic", "profile", "bootstrap")
+
+
 def fit(
     data,
     model: str | Model = "michaelis_menten",
     *,
+    weights: str = "none",
+    ci: str | None = None,
     bootstrap: int = 0,
     confidence: float = 0.95,
     seed: int | None = None,
@@ -320,16 +402,28 @@ def fit(
         Replicates are simply additional rows.
     model
         Model name (see ``kinetiq.MODELS``) or a :class:`~kinetiq.models.Model`.
+    weights
+        ``"none"`` (default, ordinary least squares), ``"1/y"`` (variance
+        proportional to the response) or ``"1/y2"`` (standard deviation
+        proportional to the response, i.e. a constant percentage error).
+        Weights are computed from the fitted curve, iteratively.
+    ci
+        How confidence intervals are computed:
+
+        * ``"asymptotic"`` -- from the standard errors and the t distribution (fast);
+        * ``"profile"`` -- profile likelihood: may be asymmetric, keeps close to
+          nominal coverage with few data points (recommended for publication);
+        * ``"bootstrap"`` -- residual bootstrap, expanded-percentile intervals.
+
+        Default: ``"bootstrap"`` if ``bootstrap > 0``, otherwise ``"asymptotic"``.
     bootstrap
-        Number of bootstrap resamples for confidence intervals. ``0`` (default)
-        uses the faster asymptotic intervals; 1000 or more is recommended for
-        publication.
+        Number of bootstrap resamples (default 1000 when ``ci="bootstrap"``).
     confidence
         Confidence level for the intervals (default 0.95).
     seed
         Random seed, making bootstrap results exactly reproducible.
     sigma
-        Optional standard deviation of each point, for weighted fitting.
+        Optional known standard deviation of each point (alternative to ``weights``).
     p0
         Optional starting values; otherwise these are guessed from the data.
 
@@ -338,6 +432,17 @@ def fit(
     FitResult
     """
     model = get_model(model) if isinstance(model, str) else model
+    if weights not in WEIGHTINGS:
+        raise ValueError(f"Unknown weighting '{weights}'. Choose from: {', '.join(WEIGHTINGS)}")
+    if sigma is not None and weights != "none":
+        raise ValueError("Give either 'sigma' or 'weights', not both.")
+    if ci is None:
+        ci = "bootstrap" if bootstrap and bootstrap > 0 else "asymptotic"
+    if ci not in CI_METHODS:
+        raise ValueError(f"Unknown confidence-interval method '{ci}'. Choose from: {', '.join(CI_METHODS)}")
+    if ci == "bootstrap" and not bootstrap:
+        bootstrap = 1000
+
     raw = as_data_dict(data)
     _check_columns(raw, model)
     data = _clean(raw, model)
@@ -345,23 +450,23 @@ def fit(
     n, k = len(y), len(model.params)
     if n <= k:
         raise ValueError(f"Need more than {k} data points to fit '{model.name}' (got {n}).")
-    if sigma is not None:
-        sigma = np.asarray(sigma, float)
 
     start = model.guess(data) if p0 is None else list(p0)
+    weighting = "custom" if sigma is not None else weights
     try:
-        popt, _ = _curve_fit(model, data, start, sigma)
+        if weights != "none":
+            popt, sigma = _weighted_fit(model, data, start, weights)
+        else:
+            sigma = None if sigma is None else np.asarray(sigma, float)
+            popt, _ = _curve_fit(model, data, start, sigma)
     except RuntimeError as exc:
         raise RuntimeError(f"The fit of '{model.name}' did not converge: {exc}") from exc
 
     fitted = model.evaluate(data, popt)
     rss = float(np.sum((y - fitted) ** 2))
+    weighted_rss = rss if sigma is None else float(np.sum(((y - fitted) / sigma) ** 2))
 
-    if sigma is None:
-        cov, unidentifiable = _covariance(model, data, popt, rss)
-    else:
-        weighted_rss = float(np.sum(((y - fitted) / sigma) ** 2))
-        cov, unidentifiable = _covariance(model, data, popt, weighted_rss, sigma)
+    cov, unidentifiable = _covariance(model, data, popt, weighted_rss, sigma)
     variances = np.diag(cov)
     stderr_arr = np.sqrt(np.clip(variances, 0, None))
     stderr_arr[~np.isfinite(variances) | unidentifiable] = np.nan
@@ -369,45 +474,148 @@ def fit(
     stderr = dict(zip(model.params, map(float, stderr_arr), strict=True))
     tss = float(np.sum((y - y.mean()) ** 2))
     r2 = 1 - rss / tss if tss > 0 else float("nan")
-    aic, aicc, bic = information_criteria(rss, n, k)
+    aic, aicc, bic = information_criteria(weighted_rss, n, k, sigma)
 
     # Confidence intervals
     samples = None
-    if bootstrap and bootstrap > 0:
+    if ci == "bootstrap":
         samples = _bootstrap(model, data, popt, fitted, n_boot=bootstrap, seed=seed, sigma=sigma)
-        alpha = (1 - confidence) / 2
-        low, high = np.nanquantile(samples, [alpha, 1 - alpha], axis=0)
-        ci = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high, strict=True)}
+        # Expanded percentile interval: use the quantiles of the bootstrap
+        # distribution that correspond to the t distribution's critical value.
+        # Plain percentile intervals are too narrow with few data points
+        # (~90% coverage for a nominal 95% at n = 10 in simulations).
+        tail = stats.norm.sf(stats.t.ppf(0.5 + confidence / 2, df=max(n - k, 1)))
+        low, high = np.nanquantile(samples, [tail, 1 - tail], axis=0)
+        ci_values = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high, strict=True)}
         n_ok = int(np.all(np.isfinite(samples), axis=1).sum())
-        ci_method = f"bootstrap percentile ({n_ok}/{bootstrap} successful resamples)"
+        ci_method = f"bootstrap, expanded percentile ({n_ok}/{bootstrap} successful resamples)"
+    elif ci == "profile":
+        ci_values = _profile_ci(model, data, popt, sigma, weighted_rss, stderr_arr, confidence)
+        ci_method = "profile likelihood (F distribution)"
     else:
         t = stats.t.ppf(0.5 + confidence / 2, df=max(n - k, 1))
-        ci = {p: (params[p] - t * stderr[p], params[p] + t * stderr[p]) for p in model.params}
+        ci_values = {p: (params[p] - t * stderr[p], params[p] + t * stderr[p]) for p in model.params}
         ci_method = "asymptotic (t distribution)"
 
     return FitResult(
-        model=model, data=data, params=params, stderr=stderr, ci=ci, ci_method=ci_method,
+        model=model, data=data, params=params, stderr=stderr, ci=ci_values, ci_method=ci_method,
         confidence=confidence, rss=rss, r_squared=r2, n=n, aic=aic, aicc=aicc, bic=bic,
-        bootstrap_samples=samples, warnings=_diagnostics(model, data, params, stderr),
+        bootstrap_samples=samples,
+        warnings=_diagnostics(model, data, params, stderr, fitted, sigma, weighting),
+        weighting=weighting, sigma=sigma,
     )
 
 
 def _bootstrap(model, data, popt, fitted, *, n_boot, seed, sigma):
-    """Residual bootstrap: add resampled residuals to the fitted curve and refit."""
+    """Residual bootstrap: add resampled residuals to the fitted curve and refit.
+
+    For weighted fits the *standardised* residuals (residual / sigma) are
+    resampled and scaled back by each point's own sigma, so a large residual
+    from a high-rate point is never pasted onto a low-rate point (which could
+    create impossible negative rates).
+    """
     rng = np.random.default_rng(seed)
     resp = _response_column(model)
-    residuals = data[resp] - fitted
-    # Rescale residuals to correct for the degrees of freedom used by the fit.
+    scale = np.ones_like(fitted) if sigma is None else np.asarray(sigma, float)
+    residuals = (data[resp] - fitted) / scale
     n, k = len(residuals), len(popt)
-    residuals = residuals * math.sqrt(n / max(n - k, 1))
+    # Centre, and rescale for the degrees of freedom used by the fit.
+    residuals = (residuals - residuals.mean()) * math.sqrt(n / max(n - k, 1))
     out = np.full((n_boot, k), np.nan)
     for b in range(n_boot):
         resampled = dict(data)
-        resampled[resp] = fitted + rng.choice(residuals, size=n, replace=True)
+        resampled[resp] = fitted + scale * rng.choice(residuals, size=n, replace=True)
         try:
             out[b], _ = _curve_fit(model, resampled, popt, sigma)
         except (RuntimeError, ValueError):
             continue  # a failed resample is recorded as NaN and ignored
+    return out
+
+
+def _profile_ci(model, data, popt, sigma, weighted_rss, stderr, confidence):
+    """Profile-likelihood confidence intervals.
+
+    For each parameter in turn, it is fixed at trial values while all other
+    parameters are re-fitted; the interval contains every value whose best
+    (weighted) sum of squares stays below
+
+        RSS_min * (1 + F(confidence; 1, n - k) / (n - k)).
+
+    The intervals can be asymmetric, follow the real shape of the problem
+    (unlike asymptotic intervals), and may be open-ended (infinite) when the
+    data cannot bound a parameter on one side.
+    """
+    y = data[_response_column(model)]
+    n, k = len(y), len(popt)
+    threshold = weighted_rss * (1 + stats.f.ppf(confidence, 1, max(n - k, 1)) / max(n - k, 1))
+    lower, upper = np.array(model.lower, float), np.array(model.upper, float)
+    weight = np.ones(n) if sigma is None else 1.0 / np.asarray(sigma, float)
+    out = {}
+    for j, name in enumerate(model.params):
+        others = [i for i in range(k) if i != j]
+        guess = [popt[others]]
+
+        def profile_rss(value, j=j, others=others, guess=guess):
+            if not others:
+                q = popt.copy()
+                q[j] = value
+                return float(np.sum(((model.evaluate(data, q) - y) * weight) ** 2))
+
+            def residual(x):
+                q = popt.copy()
+                q[others] = x
+                q[j] = value
+                return (model.evaluate(data, q) - y) * weight
+
+            best = None
+            # Try a warm start (previous trial) and the best-fit values; keep the better.
+            for x0 in (guess[0], popt[others]):
+                x0 = np.clip(x0, lower[others] + 1e-12, upper[others] - 1e-12)
+                sol = optimize.least_squares(residual, x0, bounds=(lower[others], upper[others]), method="trf")
+                if best is None or sol.cost < best.cost:
+                    best = sol
+            guess[0] = best.x
+            return float(2 * best.cost)
+
+        # Beyond this distance from the estimate a bound is reported as
+        # unbounded: the optimiser is unreliable there and such values are
+        # physically meaningless anyway.
+        column = model.units_like.get(name)
+        reference = max(abs(popt[j]), float(np.max(np.abs(data[column]))) if column in data else 0.0, 1e-12)
+        far = 1e3 * reference
+        ends = []
+        for direction in (-1, 1):
+            guess[0] = popt[others]
+            step = stderr[j] if np.isfinite(stderr[j]) and stderr[j] > 0 else 0.1 * max(abs(popt[j]), 1e-6)
+            inside, end = popt[j], None
+            limit = lower[j] if direction < 0 else upper[j]
+            for _ in range(80):
+                trial = inside + direction * step
+                if abs(trial - popt[j]) > far:
+                    break  # no crossing within a plausible range: unbounded
+                hit_limit = (direction < 0 and trial <= limit) or (direction > 0 and trial >= limit)
+                if hit_limit:
+                    trial = limit + (1e-12 * max(1.0, abs(limit)) if direction < 0 else -1e-12 * max(1.0, abs(limit)))
+                if profile_rss(trial) > threshold:
+                    # Bisection between the last value inside and the first outside.
+                    a, b = inside, trial
+                    tol = 1e-9 * max(1.0, abs(popt[j]))
+                    for _ in range(100):
+                        if abs(b - a) <= tol:
+                            break
+                        mid = 0.5 * (a + b)
+                        if profile_rss(mid) > threshold:
+                            b = mid
+                        else:
+                            a = mid
+                    end = 0.5 * (a + b)
+                    break
+                if hit_limit:
+                    end = limit
+                    break
+                inside, step = trial, step * 1.6
+            ends.append(float(end) if end is not None else (-np.inf if direction < 0 else np.inf))
+        out[name] = (ends[0], ends[1])
     return out
 
 

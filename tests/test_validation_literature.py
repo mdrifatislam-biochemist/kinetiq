@@ -46,3 +46,23 @@ def test_classic_puromycin_values(comparison):
     treated = comparison[comparison["dataset"] == "puromycin_treated"].set_index("parameter")
     assert treated.loc["Vmax", "kinetiq_estimate"] == pytest.approx(212.7, abs=0.05)
     assert treated.loc["Km", "kinetiq_estimate"] == pytest.approx(0.06412, abs=5e-6)
+
+
+@pytest.fixture(scope="module")
+def profile_comparison():
+    return compare.run_profile_comparison()
+
+
+def test_profile_ci_matches_exact_km_on_all_michaelis_menten_datasets(profile_comparison):
+    exact = profile_comparison.dropna(subset=["exact_low"])
+    assert len(exact) == 14
+    assert ((exact["kinetiq_low"] - exact["exact_low"]).abs() / exact["exact_low"]).max() < 1e-6
+    finite = exact[exact["exact_high"] != float("inf")]
+    assert ((finite["kinetiq_high"] - finite["exact_high"]).abs() / finite["exact_high"]).max() < 1e-6
+
+
+def test_profile_ci_agrees_with_r_for_dose_response(profile_comparison):
+    rye = profile_comparison[profile_comparison["dataset"] == "ryegrass"]
+    for col in ("low", "high"):
+        rel = ((rye[f"kinetiq_{col}"] - rye[f"r_{col}"]).abs() / rye[f"r_{col}"].abs()).max()
+        assert rel < 0.02

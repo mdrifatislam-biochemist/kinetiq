@@ -12,6 +12,22 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`validation/`, `tests/test_validation_literature.py`).
 - Test: a pure non-competitive inhibitor at [I] = Ki halves the apparent Vmax.
 
+### Added (audit issues #2 and #3)
+- Weighted fitting: `--weights 1/y` and `--weights 1/y2` (Python: `fit(..., weights=...)`), using
+  iteratively reweighted least squares with weights from the fitted curve; AICc/BIC include the
+  weighting term so models remain comparable.
+- Warning when the scatter grows with the response (Spearman test), suggesting weighting.
+- Weighted residual bootstrap (standardised residuals), which can no longer create negative rates
+  by moving large high-rate residuals onto low-rate points; residuals are also centred.
+- Profile-likelihood confidence intervals: `--ci profile` (Python: `fit(..., ci="profile")`).
+  They match the exact solution to 1e-8 on 14 published Michaelis–Menten datasets, where R's
+  `confint()` differs by up to 1.3% and fails on one dataset.
+- Figures show weighted residuals for weighted fits; reports state the weighting.
+
+### Changed
+- Bootstrap intervals are now *expanded percentile* intervals. Plain percentile intervals were too
+  narrow with few points (simulated coverage 90–92% for a nominal 95% at n = 10; now 95%).
+
 ### Fixed
 (from an external QA & statistical audit of v0.1.0)
 - Parameters that cannot be determined from the data (e.g. a substrate-inhibition constant

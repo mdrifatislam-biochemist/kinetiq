@@ -19,7 +19,7 @@ import scipy
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from . import __version__
-from .fitting import FitResult
+from .fitting import WEIGHTING_LABELS, FitResult
 from .formatting import format_se, format_value, model_label, param_label
 from .plotting import plot_fit
 
@@ -35,7 +35,11 @@ def _figure_base64(result: FitResult, units) -> str:
 
 
 def _fmt_ci(value: float, se: float) -> str:
-    return format_value(value, se) if np.isfinite(value) else "—"
+    if np.isnan(value):
+        return "—"
+    if np.isinf(value):
+        return "∞" if value > 0 else "−∞"
+    return format_value(value, se)
 
 
 def _param_row(row, ci_cols) -> dict:
@@ -84,6 +88,7 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
             "name": r.model.name, "label": model_label(r.model.name),
             "description": r.model.description, "n": r.n, "k": r.k,
             "r2": r.r_squared, "aicc": r.aicc, "ci_method": r.ci_method,
+            "weighting": WEIGHTING_LABELS[r.weighting],
             "ci_label": f"{round(r.confidence * 100)}% CI",
             "params": [_param_row(row, ci_cols) for _, row in frame.iterrows()],
             "warnings": r.warnings,

@@ -81,6 +81,15 @@ conda activate kinetiq
 3. To fit one specific model: `kinetiq fit mydata.csv --model competitive`.
    List all models with `kinetiq models`.
 
+4. Useful options:
+
+   | Option | When to use it |
+   |---|---|
+   | `--ci profile` | Profile-likelihood confidence intervals: accurate with few points and can be asymmetric (recommended for publication) |
+   | `--bootstrap 1000 --seed 1` | Bootstrap confidence intervals, exactly reproducible |
+   | `--weights 1/y2` | The error is a constant percentage of the rate (kinetiq warns you when the scatter grows with the rate) |
+   | `--weights 1/y` | The variance grows in proportion to the rate |
+
 Try it on the bundled examples:
 
 ```bash
@@ -118,14 +127,23 @@ table, fits = kinetiq.compare_models(data, ["michaelis_menten", "hill", "substra
 
 - **Fitting**: non-linear least squares on the untransformed data (SciPy, trust-region reflective
   algorithm with physically sensible parameter bounds). No linearisation.
-- **Uncertainty**: asymptotic standard errors by default; with `--bootstrap N`, residual-bootstrap
-  percentile confidence intervals, which do not assume the estimates are normally distributed.
-  Use `--seed` to make them exactly reproducible.
+- **Weighting** (`--weights 1/y` or `1/y2`): iteratively reweighted least squares, with weights taken
+  from the fitted curve (not the noisy measurements). kinetiq tests whether the scatter grows with
+  the response (Spearman correlation of |residual| vs fitted value) and suggests weighting if it does.
+- **Uncertainty**: standard errors from the Jacobian, computed without truncation so that parameters
+  the data cannot determine are reported as "not determined" rather than with a misleading error.
+  Three kinds of confidence interval:
+  - *asymptotic* (default): estimate ± t × standard error;
+  - *profile likelihood* (`--ci profile`): found by re-fitting with each parameter fixed; may be
+    asymmetric or open-ended (∞) and keeps close to nominal coverage with few data points;
+  - *bootstrap* (`--bootstrap N`): residual bootstrap (weighted residuals for weighted fits) with
+    expanded-percentile intervals, which correct the too-narrow plain percentile intervals at small n.
+    Use `--seed` to make them exactly reproducible.
 - **Model selection**: corrected Akaike Information Criterion (AICc). A ΔAICc below ~2 means the
   data cannot clearly distinguish two models.
-- **Validation**: the test suite checks that kinetiq recovers known parameters from simulated
-  data, that bootstrap intervals have close to nominal coverage, and that model comparison
-  identifies the true mechanism.
+- **Validation**: kinetiq recovers known parameters from simulated data, reproduces R's `nls()` on
+  15 published datasets, and its profile-likelihood intervals match the exact solution to 10⁻⁸
+  (see [validation/README.md](validation/README.md)).
 
 ## Project status and roadmap
 

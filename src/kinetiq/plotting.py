@@ -86,6 +86,10 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
         grid = np.linspace(0, x.max(), 300)
 
     residuals = result.residuals
+    weighted = result.sigma is not None
+    if weighted:
+        # Weighted residuals are what should look like random scatter.
+        residuals = residuals / result.sigma * float(np.sqrt(np.mean(result.sigma**2)))
     if "inhibitor" in model.variables:
         levels = np.unique(data["inhibitor"])
         for i, level in enumerate(levels):
@@ -116,12 +120,14 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
 
     axr.axhline(0, color=TEXT_MUTED, linewidth=1)
     ax.set_ylabel(_label(yname, units), color=TEXT)
-    axr.set_ylabel("Residual", color=TEXT)
+    axr.set_ylabel("Weighted\nresidual" if weighted else "Residual", color=TEXT)
     axr.set_xlabel(_label(xname, units), color=TEXT)
 
     # Parameter box, written in text colour (never the series colour).
     lines = [f"{param_label(p)} = {format_pm(v, result.stderr[p])}" for p, v in result.params.items()]
     lines.append(f"$R^2$ = {result.r_squared:.4f}")
+    if weighted:
+        lines.append(f"weighting: {result.weighting.replace('y2', 'Y²').replace('y', 'Y')}")
     lines.append("(± standard error)")
     # Put the box in the empty lower corner: lower-left for a falling
     # dose-response curve, lower-right otherwise.

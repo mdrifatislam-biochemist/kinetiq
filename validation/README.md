@@ -17,6 +17,20 @@ The two programs are independent: kinetiq uses SciPy's trust-region reflective a
 its own starting values; R uses Gauss–Newton with its own self-starting model (`SSmicmen`)
 for Michaelis–Menten, and the bounded PORT algorithm for the dose-response model.
 
+## Profile-likelihood confidence intervals
+
+For the Michaelis–Menten model the profile likelihood of Km can be computed exactly (with Km fixed,
+the best Vmax is a linear least-squares solution), which gives an exact reference:
+
+| Datasets | kinetiq `--ci profile` | R `confint()` |
+|---|---|---|
+| 13 MM datasets (Km) | max. relative error 1 × 10⁻⁸ | max. relative error 1.3 × 10⁻² |
+| ONPG group 2 (contains a typo) | (0.715, ∞) = exact | fails (lower 5.38, upper NA) |
+| Ryegrass dose-response (4 parameters) | agrees with R to < 0.02% | — |
+
+R's profiler interpolates a spline through a few profile points, which limits its accuracy;
+kinetiq solves for each bound directly. Results: `results/profile_comparison.csv`.
+
 ## Datasets
 
 | File(s) | Experiment | Model | Original source | Redistributed from |

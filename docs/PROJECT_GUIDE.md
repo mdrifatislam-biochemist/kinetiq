@@ -60,6 +60,8 @@ When you run `kinetiq fit mydata.csv`:
 | Seed | Fixes the random numbers so the bootstrap gives exactly the same answer every time. |
 | AICc | A score balancing goodness of fit against number of parameters. Lower is better; it stops you choosing a complex model just because it fits slightly better. |
 | Akaike weight | Probability-like score (0–1) for each model being the best of those compared. |
+| Weighting | Giving less influence to points that are known to be noisier (e.g. high rates when the error is a percentage). |
+| Profile likelihood | A confidence interval found by fixing one parameter at trial values, re-fitting the others, and seeing how far it can move before the fit becomes significantly worse. |
 | Unit test | A tiny program that checks one thing is correct, e.g. "rate = Vmax/2 when S = Km". |
 | CI (continuous integration) | GitHub runs all tests automatically on every change, on Windows, macOS and Linux. |
 

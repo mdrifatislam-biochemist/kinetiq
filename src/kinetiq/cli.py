@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from . import __version__
-from .fitting import compare_models, fit
+from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
 from .io import read_data
 from .models import MODEL_FAMILIES, MODELS
 from .plotting import plot_fit
@@ -57,15 +57,20 @@ def list_models():
 @click.option("-m", "--model", "models", multiple=True,
               help="Model to fit (repeat to compare several). Default: compare all models "
                    "suited to the data's columns.")
+@click.option("-w", "--weights", type=click.Choice(list(WEIGHTINGS)), default="none", show_default=True,
+              help="Weighting: 1/y if the variance grows with the rate, 1/y2 for a constant percentage error.")
+@click.option("--ci", "ci_method", type=click.Choice(list(CI_METHODS)), default=None,
+              help="Confidence intervals: asymptotic (fast), profile (recommended for publication) or "
+                   "bootstrap. Default: bootstrap if --bootstrap is given, otherwise asymptotic.")
 @click.option("-b", "--bootstrap", default=0, show_default=True,
-              help="Bootstrap resamples for confidence intervals (1000+ recommended for publication).")
+              help="Bootstrap resamples (implies --ci bootstrap; 1000+ recommended).")
 @click.option("--seed", type=int, default=None, help="Random seed for reproducible bootstrap results.")
 @click.option("--confidence", default=0.95, show_default=True, help="Confidence level of the intervals.")
 @click.option("--sheet", default=None, help="Excel sheet name (default: first sheet).")
 @click.option("-o", "--out", type=click.Path(file_okay=False, path_type=Path), default=Path("kinetiq_results"),
               show_default=True, help="Output folder.")
 @click.option("--title", default=None, help="Title for the report.")
-def fit_command(data, models, bootstrap, seed, confidence, sheet, out, title):
+def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, sheet, out, title):
     """Fit model(s) to DATA (CSV, TSV or Excel) and write tables, figures and an HTML report."""
     df = read_data(data, sheet=sheet)
     units = df.attrs.get("units", {})
@@ -76,7 +81,7 @@ def fit_command(data, models, bootstrap, seed, confidence, sheet, out, title):
         click.echo(f"Detected a {family} data set; comparing: {', '.join(models)}")
 
     out.mkdir(parents=True, exist_ok=True)
-    kwargs = dict(bootstrap=bootstrap, seed=seed, confidence=confidence)
+    kwargs = dict(weights=weights, ci=ci_method, bootstrap=bootstrap, seed=seed, confidence=confidence)
 
     if len(models) == 1:
         try:

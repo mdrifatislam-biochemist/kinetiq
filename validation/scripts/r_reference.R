@@ -5,6 +5,8 @@
 # self-starting models (SSmicmen), so agreement between the two is a genuine
 # cross-check of kinetiq's fitting.
 #
+# Profile-likelihood confidence intervals come from confint() (MASS profiling).
+#
 # Usage (from the repository root):  Rscript validation/scripts/r_reference.R
 
 files <- list.files("validation/data", pattern = "\\.csv$", full.names = TRUE)
@@ -27,11 +29,15 @@ for (f in files) {
   }
 
   s <- summary(fit)$coefficients
+  # Profile-likelihood 95% confidence intervals (NA where R cannot compute them)
+  prof <- tryCatch(suppressMessages(confint(fit, level = 0.95)), error = function(e) NULL)
   for (p in rownames(s)) {
     rows[[length(rows) + 1]] <- data.frame(
       dataset = name, model = model, parameter = p,
       r_estimate = s[p, "Estimate"], r_std_error = s[p, "Std. Error"],
-      r_rss = sum(residuals(fit)^2))
+      r_rss = sum(residuals(fit)^2),
+      r_profile_low = if (is.null(prof)) NA else prof[p, 1],
+      r_profile_high = if (is.null(prof)) NA else prof[p, 2])
   }
 }
 
