@@ -25,8 +25,8 @@ Kiu   inhibition constant for binding to the enzyme-substrate complex
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 

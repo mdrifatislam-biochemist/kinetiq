@@ -53,7 +53,7 @@ def test_recovers_single_substrate_models(name, true, variables, rel):
 @pytest.mark.parametrize("name", ["competitive", "uncompetitive", "noncompetitive", "mixed"])
 def test_recovers_inhibition_constants(name):
     model = m.get_model(name)
-    true = dict(zip(model.params, [100.0, 10.0, 8.0, 30.0]))
+    true = dict(zip(model.params, [100.0, 10.0, 8.0, 30.0], strict=False))
     Sg, Ig = np.meshgrid(np.geomspace(1, 100, 8), [0, 5, 15, 40])
     S, I = np.repeat(Sg.ravel(), 2), np.repeat(Ig.ravel(), 2)
     data = pd.DataFrame({"substrate": S, "inhibitor": I,

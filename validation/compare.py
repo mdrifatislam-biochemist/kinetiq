@@ -51,7 +51,8 @@ def plot(df: pd.DataFrame, path: Path) -> None:
     from kinetiq.plotting import PALETTE, TEXT, _style_axes
 
     fig, axes = plt.subplots(1, 2, figsize=(9, 4.2))
-    for ax, (col, label) in zip(axes, [("estimate", "Parameter estimate"), ("std_error", "Standard error")]):
+    panels = [("estimate", "Parameter estimate"), ("std_error", "Standard error")]
+    for ax, (col, label) in zip(axes, panels, strict=True):
         _style_axes(ax)
         x, y = df[f"r_{col}"].abs(), df[f"kinetiq_{col}"].abs()
         lims = [x.min() / 2, x.max() * 2]

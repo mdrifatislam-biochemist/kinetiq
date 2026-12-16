@@ -4,7 +4,7 @@
 
 [![Tests](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
 kinetiq fits Michaelis–Menten, cooperative, substrate-inhibition, enzyme-inhibition
@@ -30,7 +30,7 @@ IC50 can be repeated exactly by anyone, from the raw data file.
 
 ## Installation
 
-kinetiq needs Python 3.9 or newer.
+kinetiq needs Python 3.10 or newer.
 
 ```bash
 pip install git+https://github.com/mdrifatislam-biochemist/kinetiq.git

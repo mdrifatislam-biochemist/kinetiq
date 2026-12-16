@@ -300,8 +300,8 @@ def fit(
 
     stderr_arr = np.sqrt(np.clip(np.diag(pcov), 0, None))
     stderr_arr[~np.isfinite(np.diag(pcov))] = np.nan
-    params = dict(zip(model.params, map(float, popt)))
-    stderr = dict(zip(model.params, map(float, stderr_arr)))
+    params = dict(zip(model.params, map(float, popt), strict=True))
+    stderr = dict(zip(model.params, map(float, stderr_arr), strict=True))
 
     fitted = model.evaluate(data, popt)
     rss = float(np.sum((y - fitted) ** 2))
@@ -315,7 +315,7 @@ def fit(
         samples = _bootstrap(model, data, popt, fitted, n_boot=bootstrap, seed=seed, sigma=sigma)
         alpha = (1 - confidence) / 2
         low, high = np.nanquantile(samples, [alpha, 1 - alpha], axis=0)
-        ci = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high)}
+        ci = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high, strict=True)}
         n_ok = int(np.all(np.isfinite(samples), axis=1).sum())
         ci_method = f"bootstrap percentile ({n_ok}/{bootstrap} successful resamples)"
     else:

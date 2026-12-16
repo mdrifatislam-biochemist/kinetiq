@@ -9,7 +9,7 @@ description = "Reproducible enzyme kinetics and dose-response analysis with unce
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [{ name = "Md Rifat Islam" }]
 keywords = ["enzyme kinetics", "michaelis-menten", "enzyme inhibition", "IC50", "dose-response",
             "biochemistry", "curve fitting", "bioinformatics"]
@@ -49,7 +49,7 @@ addopts = "-q"
 
 [tool.ruff]
 line-length = 120
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

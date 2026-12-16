@@ -10,6 +10,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Validation on 15 published experimental datasets (Puromycin, β-galactosidase/ONPG, *T. cruzi*
   trans-sialidase, ryegrass dose-response) against R's `nls()`; agreement within 1.3e-4
   (`validation/`, `tests/test_validation_literature.py`).
+- Test: a pure non-competitive inhibitor at [I] = Ki halves the apparent Vmax.
+
+### Changed
+- Python 3.10 or newer is now required (Python 3.9 reached end of life in October 2025
+  and is no longer available on GitHub's Linux test machines).
 
 ## [0.1.0] - 2026-12-16
 
