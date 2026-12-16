@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use kinetiq, please cite it as below."
+title: "kinetiq: reproducible enzyme kinetics and dose-response analysis"
+type: software
+authors:
+  - family-names: Islam
+    given-names: Md Rifat
+    # orcid: https://orcid.org/0000-0000-0000-0000   # TODO: add your ORCID
+version: 0.1.0
+date-released: 2026-12-16
+license: MIT
+repository-code: "https://github.com/mdrifatislam-biochemist/ClaudCloud"
+keywords:
+  - enzyme kinetics
+  - Michaelis-Menten
+  - enzyme inhibition
+  - dose-response
+  - IC50
