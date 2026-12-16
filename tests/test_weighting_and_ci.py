@@ -125,3 +125,20 @@ def test_cli_weights_and_profile(tmp_path):
     assert "Weighting: 1/Y²" in result.output and "profile likelihood" in result.output
     html = (out / "report.html").read_text(encoding="utf-8")
     assert "1/Y²" in html and "profile likelihood" in html
+
+
+def test_bootstrap_ci_is_open_ended_for_undetermined_constant():
+    # Follow-up QA report: Puromycin (untreated) shows no substrate inhibition, so Ksi
+    # cannot be bounded from above. The bootstrap refits stop at arbitrary huge values;
+    # the upper limit must be reported as infinite (as profile intervals do), not as a number.
+    data = kinetiq.read_data(ROOT / "validation" / "data" / "puromycin_untreated.csv")
+    res = kinetiq.fit(data, "substrate_inhibition", ci="bootstrap", bootstrap=300, seed=1)
+    low, high = res.ci["Ksi"]
+    assert np.isinf(high) and np.isfinite(low) and low > 0
+    # The constants that the data do determine keep finite intervals around the estimate.
+    for p in ("Vmax", "Km"):
+        lo, hi = res.ci[p]
+        assert np.isfinite(lo) and np.isfinite(hi) and lo < res.params[p] < hi
+    # No refit may stay frozen at the best-fit values.
+    best = np.array([res.params[p] for p in res.model.params])
+    assert not np.any(np.all(np.isclose(res.bootstrap_samples, best, rtol=1e-9), axis=1))

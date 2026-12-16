@@ -500,6 +500,17 @@ def fit(
         # (~90% coverage for a nominal 95% at n = 10 in simulations).
         tail = stats.norm.sf(stats.t.ppf(0.5 + confidence / 2, df=max(n - k, 1)))
         low, high = np.nanquantile(samples, [tail, 1 - tail], axis=0)
+        # A constant the data cannot bound from above makes the refits stop at
+        # arbitrary huge values, so its upper quantile is meaningless. As for
+        # profile intervals: if more draws than the tail fraction lie beyond
+        # 1000x the highest tested concentration, report the limit as infinite.
+        for j, name in enumerate(model.params):
+            column = model.units_like.get(name)
+            if column in data:
+                far = 1e3 * float(np.max(np.abs(data[column])))
+                col = samples[:, j]
+                if np.mean(col[np.isfinite(col)] > far) > tail:
+                    high[j] = np.inf
         ci_values = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high, strict=True)}
         n_ok = int(np.all(np.isfinite(samples), axis=1).sum())
         ci_method = f"bootstrap, expanded percentile ({n_ok}/{bootstrap} successful resamples)"

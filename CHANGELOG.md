@@ -49,6 +49,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   consistent between figure and report; "±" labelled as standard error; fitted curves drawn
   only over the measured concentration range; proper symbols (Vmax, Km, µM) and model names.
 - Very small p-values in warnings are shown as "p < 0.001" instead of "p = 0.000".
+- Bootstrap intervals for a constant the data cannot bound from above (e.g. Ksi when no
+  substrate inhibition is present) are now open-ended (upper limit ∞, as with profile
+  intervals) instead of an arbitrary large number where the refits happened to stop
+  (follow-up QA report).
 
 ## [0.1.0] - 2026-12-16
 
