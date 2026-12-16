@@ -310,6 +310,11 @@ def _heteroscedasticity(fitted, residuals, sigma) -> tuple[float, float] | None:
     return float(rho), float(p)
 
 
+def _fmt_p(p):
+    """Format a p-value for a sentence: never print 'p = 0.000'."""
+    return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+
+
 def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                  fitted=None, sigma=None, weighting: str = "none") -> list[str]:
     """Plain-language warnings about fits that should not be trusted blindly."""
@@ -322,14 +327,14 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             if weighting == "none":
                 msgs.append(
                     f"The scatter of the data grows with the response (Spearman rho = {rho:.2f}, "
-                    f"p = {pval:.3f}), so the points do not all have the same uncertainty. Consider "
+                    f"{_fmt_p(pval)}), so the points do not all have the same uncertainty. Consider "
                     f"weighted fitting: --weights 1/y2 if the error is a constant percentage, "
                     f"or --weights 1/y if it grows more slowly."
                 )
             else:
                 msgs.append(
                     f"Even with {weighting} weighting the scatter still grows with the response "
-                    f"(Spearman rho = {rho:.2f}, p = {pval:.3f}); try a stronger weighting."
+                    f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); try a stronger weighting."
                 )
     if n < k + 3:
         msgs.append(f"Only {n} data points for {k} parameters; estimates will be very uncertain.")

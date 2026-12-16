@@ -24,9 +24,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `confint()` differs by up to 1.3% and fails on one dataset.
 - Figures show weighted residuals for weighted fits; reports state the weighting.
 
+### Added (audit issue #5, contributed by Md Rifat Islam)
+- Information note when a well-determined constant (e.g. Ksi, Ki) lies 2–100× above the highest
+  tested concentration: its upper limit is uncertain and higher concentrations would narrow it.
+
 ### Changed
 - Bootstrap intervals are now *expanded percentile* intervals. Plain percentile intervals were too
   narrow with few points (simulated coverage 90–92% for a nominal 95% at n = 10; now 95%).
+- Added `environment.yml` for installing with conda.
+- Python 3.10 or newer is now required (Python 3.9 reached end of life in October 2025
+  and is no longer available on GitHub's Linux test machines).
 
 ### Fixed
 (from an external QA & statistical audit of v0.1.0)
@@ -41,11 +48,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Figures and reports: values rounded to the precision of their standard error and
   consistent between figure and report; "±" labelled as standard error; fitted curves drawn
   only over the measured concentration range; proper symbols (Vmax, Km, µM) and model names.
-
-### Changed
-- Added `environment.yml` for installing with conda.
-- Python 3.10 or newer is now required (Python 3.9 reached end of life in October 2025
-  and is no longer available on GitHub's Linux test machines).
+- Very small p-values in warnings are shown as "p < 0.001" instead of "p = 0.000".
 
 ## [0.1.0] - 2026-12-16
 

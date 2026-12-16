@@ -44,7 +44,7 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
 
 ## Phase 2 — Features that bench scientists need (weeks 5–10)
 
-From the QA & statistical audit of v0.1.0 (issues #1, #4 and #6 are fixed):
+From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
 - [x] **Audit #2 — weighting:** `--weights none|1/y|1/y2` in the command line (the Python API already
       has `sigma`), a warning when the scatter grows with the rate (Spearman test of |residual| vs fitted),
       and a bootstrap that resamples weighted residuals so it cannot create negative rates.
@@ -52,7 +52,7 @@ From the QA & statistical audit of v0.1.0 (issues #1, #4 and #6 are fixed):
       t-based intervals at n = 10. Note: the audit's suggested fix (rescaling residuals by √(n/(n−p)))
       is *already* implemented; the real cause is that percentile intervals behave like z-intervals.
       Options: profile-likelihood intervals, a studentised bootstrap, or reporting the wider interval.
-- [ ] **Audit #5 (you, in WSL) — information note** when an identifiable constant (e.g. Ksi) lies > 2× above the
+- [x] **Audit #5 (done by you, in WSL) — information note** when an identifiable constant (e.g. Ksi) lies > 2× above the
       highest concentration tested.
 
 - [ ] Plate-reader import: read a 96-well layout plus a plate map (which well = which condition).
