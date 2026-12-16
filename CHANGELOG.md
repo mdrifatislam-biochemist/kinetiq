@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Validation on 15 published experimental datasets (Puromycin, β-galactosidase/ONPG, *T. cruzi*
+  trans-sialidase, ryegrass dose-response) against R's `nls()`; agreement within 1.3e-4
+  (`validation/`, `tests/test_validation_literature.py`).
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

@@ -76,9 +76,18 @@ input file. Data handling uses NumPy and pandas [@harris2020; @mckinney2010].
 
 # Validation
 
-<!-- TODO: summarise the validation you carry out (see docs/ROADMAP.md):
-     recovery of known parameters from simulated data, bootstrap coverage,
-     and agreement with published constants from real datasets. Include a figure. -->
+<!-- TODO: rewrite in your own words; add the inhibition dataset once done. -->
+
+The test suite checks that `kinetiq` recovers known parameters from simulated data for every
+model, that bootstrap intervals achieve close to nominal coverage, and that AICc identifies
+the mechanism used to simulate the data. In addition, `kinetiq` was compared with R's `nls()`
+[@rcore] on 15 published experimental datasets, including the Puromycin data
+[@batesandwatts1988], β-galactosidase kinetics, and a ryegrass dose-response experiment
+[@inderjit2002]. Parameter estimates and standard errors agreed to within a relative
+difference of $1.3 \times 10^{-4}$ (\autoref{fig:validation}).
+
+![Parameter estimates and standard errors from kinetiq and R's nls() for 32 parameters in 15
+published datasets.\label{fig:validation}](validation.png)
 
 # Acknowledgements
 

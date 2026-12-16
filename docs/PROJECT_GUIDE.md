@@ -20,6 +20,11 @@ ClaudCloud/                      ← the repository (rename to "kinetiq" on GitH
 ├── examples/
 │   ├── data/                    ← SIMULATED example data sets
 │   └── make_example_data.py     ← the script that simulated them
+├── validation/                  ← checks against PUBLISHED REAL DATA and R (see validation/README.md)
+│   ├── data/                    ← the published datasets as CSV
+│   ├── scripts/                 ← R scripts: export the data, make reference fits
+│   ├── results/                 ← comparison table and figure
+│   └── compare.py               ← fits everything with kinetiq and compares with R
 ├── paper/                       ← draft JOSS paper (paper.md) and references (paper.bib)
 ├── docs/                        ← this guide, the roadmap, README images
 ├── .github/workflows/           ← GitHub Actions: run tests / build paper PDF automatically

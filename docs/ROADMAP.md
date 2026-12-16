@@ -26,10 +26,18 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
       `README.md`, `pyproject.toml`, `CITATION.cff` and `CONTRIBUTING.md`.
 - [ ] Get an ORCID (free, orcid.org) and add it to `CITATION.cff` and `paper/paper.md`.
 - [ ] Read through `docs/PROJECT_GUIDE.md` and every file in `src/kinetiq/`; ask about anything unclear.
-- [ ] **Literature validation** (the most important scientific step): find 3–5 published papers that
-      report raw kinetic data *and* the fitted constants (tables in papers or supplementary files).
-      Re-analyse them with kinetiq and compare. Add each as a data file in `examples/data/literature/`
-      with a citation, and a test in `tests/test_validation_literature.py`.
+- [x] **Literature validation, part 1** (done together, December 2026): kinetiq matches R's `nls()` to
+      within 1.3 × 10⁻⁴ on 15 published datasets — see `validation/README.md`.
+- [ ] **Literature validation, part 2 (you):**
+  - [ ] Verify the "Published" values in `validation/README.md` against the original sources
+        (Bates & Watts 1988 is in most university libraries; Ritz et al. 2015 is open access) and tick them.
+  - [ ] Find one published **enzyme inhibition** dataset (raw rates at several inhibitor concentrations
+        and a reported Ki). Good places: supplementary tables of papers, enzymology textbooks
+        (e.g. Cornish-Bowden, *Fundamentals of Enzyme Kinetics*), or your own lab's past data.
+        Add it to `validation/data/`, extend `validation/scripts/r_reference.R`, and rerun.
+- [ ] **Outlier warning:** the ONPG group 2 dataset shows a single typo can inflate Km four-fold.
+      Add a diagnostic that flags points with unusually large standardised residuals (with a test using
+      `validation/data/onpg_group2.csv`). A good first feature to write yourself.
 - [ ] Run kinetiq on real data from your own lab (with permission) and note what was confusing or missing.
 - [ ] **Your first feature:** add a model yourself, e.g. *partial (hyperbolic) mixed inhibition* or the
       *three-parameter logistic*, following "Adding a new model" in `CONTRIBUTING.md`.
