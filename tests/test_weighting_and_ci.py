@@ -142,3 +142,35 @@ def test_bootstrap_ci_is_open_ended_for_undetermined_constant():
     # No refit may stay frozen at the best-fit values.
     best = np.array([res.params[p] for p in res.model.params])
     assert not np.any(np.all(np.isclose(res.bootstrap_samples, best, rtol=1e-9), axis=1))
+
+
+def test_bootstrap_does_not_freeze_when_best_fit_constant_diverged():
+    # Follow-up QA report, issue 1: if the best fit has Ksi ~ 1e8 (with [S] <= 1.1), the
+    # finite-difference derivative for Ksi underflows to zero and every refit started
+    # there stayed frozen, giving a zero-width Ksi interval and a biased Vmax interval.
+    from kinetiq import fitting
+
+    data = fitting.as_data_dict(kinetiq.read_data(ROOT / "validation" / "data" / "puromycin_untreated.csv"))
+    model = m.get_model("substrate_inhibition")
+    lows = []
+    for ksi in (5.8e7, 1.142e8, 1e9):  # wherever the main fit happened to stop
+        popt = np.array([160.28, 0.047708, ksi])
+        draws = fitting._bootstrap(model, data, popt, model.evaluate(data, popt), n_boot=150, seed=1, sigma=None)
+        assert not np.any(np.isclose(draws[:, 2], ksi, rtol=1e-12))
+        lows.append(np.nanquantile(draws[:, 0], 0.025))
+    # The Vmax interval no longer depends on where the optimiser stopped, and is not
+    # pinned at the best-fit value (160.3); an independent analysis gives ~149.5.
+    assert max(lows) - min(lows) < 0.01 and max(lows) < 155
+
+
+def test_weighted_comparison_reports_weighted_rss():
+    # Follow-up QA report, issue 4: with weighting, the weighted RSS is what the fit minimises.
+    data = kinetiq.read_data(ROOT / "validation" / "data" / "onpg_group6.csv")
+    table, results = kinetiq.compare_models(data, ["michaelis_menten", "substrate_inhibition"], weights="1/y2")
+    assert "weighted_RSS" in table
+    wrss = dict(zip(table["model"], table["weighted_RSS"], strict=True))
+    # The larger (nested) model can never have a higher minimised weighted RSS.
+    assert wrss["substrate_inhibition"] <= wrss["michaelis_menten"] * (1 + 1e-6)
+    assert "weighted RSS" in results["michaelis_menten"].summary()
+    unweighted, _ = kinetiq.compare_models(data, ["michaelis_menten"])
+    assert "weighted_RSS" not in unweighted

@@ -93,6 +93,7 @@ class FitResult:
     warnings: list[str] = field(default_factory=list)
     weighting: str = "none"
     sigma: np.ndarray | None = None  # relative SD of each point used for weighting
+    weighted_rss: float = float("nan")  # sum of ((y - fit) / sigma)^2; equals rss when unweighted
 
     # -- convenience ----------------------------------------------------------
     @property
@@ -139,7 +140,8 @@ class FitResult:
         lines = [
             f"Model: {self.model.name}  ({self.model.description})",
             f"n = {self.n} points, {self.k} parameters, R^2 = {self.r_squared:.4f}, "
-            f"AICc = {self.aicc:.2f}",
+            f"AICc = {self.aicc:.2f}"
+            + (f", weighted RSS = {self.weighted_rss:.4g}" if self.sigma is not None else ""),
             f"Weighting: {WEIGHTING_LABELS[self.weighting]}",
             f"{pct}% confidence intervals: {self.ci_method}",
             "",
@@ -187,8 +189,12 @@ def information_criteria(rss: float, n: int, k: int, sigma=None) -> tuple[float,
 #: "1/y": variance proportional to the rate (SD ~ sqrt(y), e.g. counting noise);
 #: "1/y2": SD proportional to the rate (constant coefficient of variation).
 WEIGHTINGS = {"none": 0.0, "1/y": 0.5, "1/y2": 1.0}
-WEIGHTING_LABELS = {"none": "none (ordinary least squares)", "1/y": "1/Y (variance proportional to Y)",
-                    "1/y2": "1/Y² (relative: SD proportional to Y)", "custom": "user-supplied sigma"}
+WEIGHTING_LABELS = {
+    "none": "none (ordinary least squares)",
+    "1/y": "1/Y (variance proportional to Y; IRLS, weights 1/Ŷ from the fitted curve)",
+    "1/y2": "1/Y² (relative: SD proportional to Y; IRLS, weights 1/Ŷ² from the fitted curve)",
+    "custom": "user-supplied sigma",
+}
 
 
 def _weight_sigma(fitted: np.ndarray, scheme: str) -> np.ndarray:
@@ -527,7 +533,7 @@ def fit(
         confidence=confidence, rss=rss, r_squared=r2, n=n, aic=aic, aicc=aicc, bic=bic,
         bootstrap_samples=samples,
         warnings=_diagnostics(model, data, params, stderr, fitted, sigma, weighting),
-        weighting=weighting, sigma=sigma,
+        weighting=weighting, sigma=sigma, weighted_rss=weighted_rss,
     )
 
 
@@ -546,14 +552,36 @@ def _bootstrap(model, data, popt, fitted, *, n_boot, seed, sigma):
     n, k = len(residuals), len(popt)
     # Centre, and rescale for the degrees of freedom used by the fit.
     residuals = (residuals - residuals.mean()) * math.sqrt(n / max(n - k, 1))
+    # Starting values. A constant that ran off to a huge value (e.g. Ksi = 1e8
+    # with [S] <= 1) cannot move again from there: its finite-difference
+    # derivative underflows to exactly zero, so every refit would stay frozen at
+    # the best fit. In that case each refit is also started with that constant
+    # reset to its data-driven guess, and the better of the two fits is kept.
+    starts = [np.asarray(popt, float)]
+    guess = np.asarray(model.guess(data), float)
+    restart = starts[0].copy()
+    for j, name in enumerate(model.params):
+        column = model.units_like.get(name)
+        if column in data and abs(restart[j]) > 1e3 * float(np.max(np.abs(data[column]))):
+            restart[j] = guess[j]
+    if not np.array_equal(restart, starts[0]):
+        starts.append(restart)
+    weight = 1.0 / scale
     out = np.full((n_boot, k), np.nan)
     for b in range(n_boot):
         resampled = dict(data)
         resampled[resp] = fitted + scale * rng.choice(residuals, size=n, replace=True)
-        try:
-            out[b], _ = _curve_fit(model, resampled, popt, sigma)
-        except (RuntimeError, ValueError):
-            continue  # a failed resample is recorded as NaN and ignored
+        best, best_rss = None, np.inf
+        for start in starts:
+            try:
+                p, _ = _curve_fit(model, resampled, start, sigma)
+            except (RuntimeError, ValueError):
+                continue
+            rss = float(np.sum(((model.evaluate(resampled, p) - resampled[resp]) * weight) ** 2))
+            if rss < best_rss:
+                best, best_rss = p, rss
+        if best is not None:
+            out[b] = best  # a failed resample stays NaN and is ignored
     return out
 
 
@@ -670,6 +698,10 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
         rows.append({"model": model.name, "n_params": res.k, "n": res.n, "R2": res.r_squared,
                      "RSS": res.rss, "AICc": res.aicc, "BIC": res.bic,
                      "n_warnings": len(res.warnings)})
+        if res.sigma is not None:
+            # With weighting, the fit minimises the *weighted* RSS; that is the one to
+            # compare between models (the unweighted RSS can even rise for a larger model).
+            rows[-1]["weighted_RSS"] = res.weighted_rss
     table = pd.DataFrame(rows)
     if "AICc" in table and table["AICc"].notna().any():
         finite = np.isfinite(table["AICc"])

@@ -54,6 +54,8 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
       Options: profile-likelihood intervals, a studentised bootstrap, or reporting the wider interval.
 - [x] **Audit #5 (done by you, in WSL) — information note** when an identifiable constant (e.g. Ksi) lies > 2× above the
       highest concentration tested.
+- [x] **Follow-up QA report** (bootstrap freeze on a diverged Ksi, rounding when SE > estimate,
+      ∞ for open-ended bootstrap limits, weighted RSS column and IRLS label): all four fixed.
 
 - [ ] Plate-reader import: read a 96-well layout plus a plate map (which well = which condition).
 - [ ] Initial-rate calculation from progress curves (absorbance vs. time → slope of the linear phase),

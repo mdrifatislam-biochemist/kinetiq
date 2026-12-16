@@ -29,12 +29,20 @@ def format_value(value: float, se: float | None = None) -> str:
     The value is rounded to the same decimal place as the standard error,
     itself shown to two significant figures (e.g. 184.07 +/- 6.25 -> "184.1").
     Without a usable standard error, four significant figures are shown.
+
+    The value always keeps at least two significant figures, and three when the
+    standard error is as large as the value itself, so that a poorly determined
+    value is not rounded beyond recognition (464 +/- 1274 -> "464", not "500")
+    and a positive confidence limit never turns into 0.
     """
     if value is None or not math.isfinite(value):
         return str(value)
     if se is None or not math.isfinite(se) or se <= 0 or _use_scientific(value) or _use_scientific(se):
         return f"{value:.4g}"
     decimals = _decimals_for(se)
+    if value != 0:
+        min_sig = 3 if se >= abs(value) else 2
+        decimals = max(decimals, min_sig - 1 - int(math.floor(math.log10(abs(value)))))
     if decimals <= 0:
         return f"{round(value, decimals):.0f}"
     return f"{value:.{decimals}f}"
