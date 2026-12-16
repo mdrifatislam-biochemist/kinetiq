@@ -17,6 +17,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from .fitting import FitResult  # noqa: E402
+from .formatting import format_pm, model_label, param_label, pretty_unit  # noqa: E402
 
 __all__ = ["plot_fit", "PALETTE"]
 
@@ -41,6 +42,7 @@ def _label(name: str, units: dict | None) -> str:
     pretty = {"substrate": "[Substrate]", "rate": "Rate", "inhibitor": "[Inhibitor]",
               "dose": "Concentration", "response": "Response"}.get(name, name)
     unit = (units or {}).get(name)
+    unit = pretty_unit(unit) if unit else unit
     return f"{pretty} ({unit})" if unit else pretty
 
 
@@ -77,9 +79,11 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
 
     positive = x[x > 0]
     if log_x and positive.size:
-        grid = np.geomspace(positive.min() / 3, positive.max() * 3, 300)
+        grid = np.geomspace(positive.min(), positive.max(), 300)
     else:
-        grid = np.linspace(0, x.max() * 1.05, 300)
+        # Draw the curve only over the measured range, so the figure does not
+        # suggest data beyond the highest concentration tested.
+        grid = np.linspace(0, x.max(), 300)
 
     residuals = result.residuals
     if "inhibitor" in model.variables:
@@ -87,7 +91,7 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
         for i, level in enumerate(levels):
             color = PALETTE[i % len(PALETTE)] if len(levels) <= len(PALETTE) else None
             mask = data["inhibitor"] == level
-            lbl = f"{level:g} {(units or {}).get('inhibitor', '')}".strip()
+            lbl = f"{level:g} {pretty_unit((units or {}).get('inhibitor', ''))}".strip()
             ax.plot(grid, model.func(grid, np.full_like(grid, level), *result.params.values()),
                     color=color, linewidth=2, label=lbl)
             ax.plot(x[mask], y[mask], "o", color=color, markersize=6, markeredgecolor="white", markeredgewidth=1)
@@ -116,8 +120,9 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
     axr.set_xlabel(_label(xname, units), color=TEXT)
 
     # Parameter box, written in text colour (never the series colour).
-    lines = [f"{p} = {v:.3g} ± {result.stderr[p]:.2g}" for p, v in result.params.items()]
-    lines.append(f"R² = {result.r_squared:.4f}")
+    lines = [f"{param_label(p)} = {format_pm(v, result.stderr[p])}" for p, v in result.params.items()]
+    lines.append(f"$R^2$ = {result.r_squared:.4f}")
+    lines.append("(± standard error)")
     # Put the box in the empty lower corner: lower-left for a falling
     # dose-response curve, lower-right otherwise.
     falling = model.kind == "dose-response" and result.params.get("hill_slope", 0) > 0
@@ -125,7 +130,7 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
             color=TEXT, ha="left" if falling else "right", va="bottom",
             bbox={"boxstyle": "round,pad=0.4", "facecolor": "white", "edgecolor": GRID})
 
-    ax.set_title(title or model.name.replace("_", " ").title(), color=TEXT, loc="left", fontsize=11)
+    ax.set_title(title or model_label(model.name), color=TEXT, loc="left", fontsize=11)
     fig.align_ylabels([ax, axr])
 
     if path is not None:

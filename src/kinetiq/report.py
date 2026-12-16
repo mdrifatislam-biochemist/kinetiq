@@ -20,6 +20,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 
 from . import __version__
 from .fitting import FitResult
+from .formatting import format_se, format_value, model_label, param_label
 from .plotting import plot_fit
 
 __all__ = ["write_report"]
@@ -31,6 +32,24 @@ def _figure_base64(result: FitResult, units) -> str:
     fig.savefig(buf, format="png", dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _fmt_ci(value: float, se: float) -> str:
+    return format_value(value, se) if np.isfinite(value) else "—"
+
+
+def _param_row(row, ci_cols) -> dict:
+    """Display strings for one parameter, rounded consistently to its standard error."""
+    se = row.std_error
+    rel = row["rel_error_%"]
+    return {
+        "parameter": param_label(row.parameter, html=True),
+        "estimate": format_value(row.estimate, se),
+        "std_error": format_se(se),
+        "rel_error": f"{rel:.1f}%" if np.isfinite(rel) else "—",
+        "ci_low": _fmt_ci(row[ci_cols[0]], se),
+        "ci_high": _fmt_ci(row[ci_cols[1]], se),
+    }
 
 
 def _sha256(path) -> str | None:
@@ -62,12 +81,11 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
         frame = r.to_frame()
         ci_cols = [c for c in frame.columns if c.startswith("ci")]
         entries.append({
-            "name": r.model.name, "description": r.model.description, "n": r.n, "k": r.k,
+            "name": r.model.name, "label": model_label(r.model.name),
+            "description": r.model.description, "n": r.n, "k": r.k,
             "r2": r.r_squared, "aicc": r.aicc, "ci_method": r.ci_method,
             "ci_label": f"{round(r.confidence * 100)}% CI",
-            "params": [{"parameter": row.parameter, "estimate": row.estimate, "std_error": row.std_error,
-                        "rel_error": row["rel_error_%"], "ci_low": row[ci_cols[0]], "ci_high": row[ci_cols[1]]}
-                       for _, row in frame.iterrows()],
+            "params": [_param_row(row, ci_cols) for _, row in frame.iterrows()],
             "warnings": r.warnings,
             "figure": _figure_base64(r, units),
         })

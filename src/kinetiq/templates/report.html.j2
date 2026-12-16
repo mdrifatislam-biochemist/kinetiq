@@ -31,14 +31,16 @@
 <h2>Model comparison</h2>
 <p>Models are ranked by the corrected Akaike Information Criterion (AICc; lower is better).
 The Akaike weight is the relative likelihood that each model is the best of those tested.
-A difference (ΔAICc) below about 2 means the data cannot clearly distinguish the models.</p>
+A difference (ΔAICc) below about 2 means the data cannot clearly distinguish the models.
+"Parameters" counts the curve's parameters; AICc and BIC also count the residual variance,
+i.e. they use K = parameters + 1.</p>
 <table>
   <tr><th>Model</th><th>Parameters</th><th>R²</th><th>AICc</th><th>ΔAICc</th><th>Akaike weight</th></tr>
   {% for row in comparison %}
   <tr class="{{ 'best' if loop.first else '' }}">
     <td>{{ row.model }}</td>
     {% if row.error %}<td colspan="5">failed: {{ row.error }}</td>
-    {% else %}<td>{{ row.k }}</td><td>{{ '%.4f' % row.R2 }}</td><td>{{ '%.2f' % row.AICc }}</td>
+    {% else %}<td>{{ row.n_params }}</td><td>{{ '%.4f' % row.R2 }}</td><td>{{ '%.2f' % row.AICc }}</td>
     <td>{{ '%.2f' % row.delta_AICc }}</td><td>{{ '%.3f' % row.akaike_weight }}</td>{% endif %}
   </tr>
   {% endfor %}
@@ -46,25 +48,27 @@ A difference (ΔAICc) below about 2 means the data cannot clearly distinguish th
 {% endif %}
 
 {% for r in results %}
-<h2>{{ r.name }}</h2>
+<h2>{{ r.label }} <span class="meta">({{ r.name }})</span></h2>
 <p>{{ r.description }}</p>
 <p class="meta">n = {{ r.n }} points · {{ r.k }} parameters · R² = {{ '%.4f' % r.r2 }} · AICc = {{ '%.2f' % r.aicc }} · {{ r.ci_label }}: {{ r.ci_method }}</p>
 <table>
   <tr><th>Parameter</th><th>Estimate</th><th>Std. error</th><th>Rel. error</th><th>{{ r.ci_label }} low</th><th>{{ r.ci_label }} high</th></tr>
   {% for p in r.params %}
-  <tr><td>{{ p.parameter }}</td><td>{{ '%.4g' % p.estimate }}</td><td>{{ '%.3g' % p.std_error }}</td>
-      <td>{{ '%.1f%%' % p.rel_error }}</td><td>{{ '%.4g' % p.ci_low }}</td><td>{{ '%.4g' % p.ci_high }}</td></tr>
+  <tr><td>{{ p.parameter|safe }}</td><td>{{ p.estimate }}</td><td>{{ p.std_error }}</td>
+      <td>{{ p.rel_error }}</td><td>{{ p.ci_low }}</td><td>{{ p.ci_high }}</td></tr>
   {% endfor %}
 </table>
 {% if r.warnings %}
 <div class="warnings"><strong>Check before using these values:</strong>
 <ul>{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
 {% endif %}
-<p><img src="data:image/png;base64,{{ r.figure }}" alt="Data, fitted {{ r.name }} curve and residuals"></p>
+<p><img src="data:image/png;base64,{{ r.figure }}" alt="Data, fitted {{ r.label }} curve and residuals"></p>
 {% endfor %}
 
 <footer>
 Fitting: non-linear least squares (SciPy {{ scipy_version }}, trust-region reflective).
+Values are rounded to the precision of their standard error; "±" and "Std. error" are
+asymptotic standard errors. AICc and BIC count the residual variance as a parameter.
 Please cite kinetiq if these results contribute to a publication.
 Reproduce with: <code>{{ command }}</code>
 </footer>

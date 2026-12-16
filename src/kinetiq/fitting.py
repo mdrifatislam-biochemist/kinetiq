@@ -140,11 +140,13 @@ class FitResult:
             f"AICc = {self.aicc:.2f}",
             f"{pct}% confidence intervals: {self.ci_method}",
             "",
-            f"{'parameter':<12}{'estimate':>14}{'std error':>14}{'CI low':>14}{'CI high':>14}",
+            f"{'parameter':<12}{'estimate':>14}{'std error':>16}{'CI low':>14}{'CI high':>14}",
         ]
         for p, v in self.params.items():
             lo, hi = self.ci[p]
-            lines.append(f"{p:<12}{v:>14.5g}{self.stderr[p]:>14.4g}{lo:>14.5g}{hi:>14.5g}")
+            se = self.stderr[p]
+            se_text = f"{se:>16.4g}" if np.isfinite(se) else f"{'not determined':>16}"
+            lines.append(f"{p:<12}{v:>14.5g}{se_text}{lo:>14.5g}{hi:>14.5g}")
         if self.warnings:
             lines += ["", "Warnings:"] + [f"  - {w}" for w in self.warnings]
         return "\n".join(lines)
@@ -198,6 +200,56 @@ def _curve_fit(model: Model, data: dict, p0, sigma=None):
     return popt, pcov
 
 
+#: Ratio of smallest to largest singular value of the scaled Jacobian below
+#: which the fit is treated as having unidentifiable parameters. Well-posed
+#: fits in the test and validation data sets have ratios of 1e-3 to 0.2;
+#: fits where a constant has run off towards infinity have ratios near 1e-8.
+IDENTIFIABILITY_THRESHOLD = 1e-6
+
+
+def _covariance(model: Model, data: dict, popt, rss: float, sigma=None):
+    """Parameter covariance matrix and a mask of unidentifiable parameters.
+
+    SciPy's ``curve_fit`` inverts J^T J with a truncated pseudo-inverse. When a
+    parameter has (almost) no effect on the curve -- e.g. a substrate-inhibition
+    constant that has run off towards infinity because the data show no
+    inhibition -- the truncation silently sets its variance to ~0, reporting a
+    meaningless, perfectly precise estimate, and also understates the other
+    parameters' errors. Here the Jacobian is computed by central differences,
+    scaled by the parameter values (so the check does not depend on units),
+    and inverted without truncation. Parameters lying in a near-null direction
+    are flagged as not determinable and get a NaN standard error.
+    """
+    popt = np.asarray(popt, float)
+    y = data[_response_column(model)]
+    n, k = len(y), len(popt)
+    J = np.empty((n, k))
+    for j in range(k):
+        step = 1e-6 * max(abs(popt[j]), 1e-12)
+        up, down = popt.copy(), popt.copy()
+        up[j] += step
+        down[j] -= step
+        J[:, j] = (model.evaluate(data, up) - model.evaluate(data, down)) / (2 * step)
+    if sigma is not None:
+        J = J / np.asarray(sigma, float)[:, None]
+    scale = np.where(popt != 0, np.abs(popt), 1.0)
+    _, sv, vt = np.linalg.svd(J * scale, full_matrices=False)
+
+    unidentifiable = np.zeros(k, dtype=bool)
+    if sv[0] == 0:
+        unidentifiable[:] = True
+    else:
+        for i in np.flatnonzero(sv / sv[0] < IDENTIFIABILITY_THRESHOLD):
+            # parameters that make up this "flat" direction
+            unidentifiable |= np.abs(vt[i]) > 0.1
+
+    residual_variance = rss / max(n - k, 1)
+    with np.errstate(divide="ignore"):
+        inv_sq = np.where(sv > 0, 1.0 / sv**2, np.inf)
+    cov = (vt.T * inv_sq) @ vt * residual_variance * np.outer(scale, scale)
+    return cov, unidentifiable
+
+
 def _diagnostics(model: Model, data: dict, params: dict, stderr: dict) -> list[str]:
     """Plain-language warnings about fits that should not be trusted blindly."""
     msgs = []
@@ -207,7 +259,11 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict) -> list[s
     for p, v in params.items():
         se = stderr[p]
         if not np.isfinite(se):
-            msgs.append(f"{p} could not be determined (undefined standard error).")
+            msgs.append(
+                f"{p} cannot be determined from these data: changing it hardly changes the fitted "
+                f"curve, so no standard error or asymptotic confidence interval is reported. "
+                f"The model has more parameters than the data can support; prefer a simpler model."
+            )
         i = list(params).index(p)
         # Relative error only makes sense for strictly positive parameters
         # (not for e.g. the 'bottom' plateau, which can legitimately be ~0).
@@ -294,17 +350,23 @@ def fit(
 
     start = model.guess(data) if p0 is None else list(p0)
     try:
-        popt, pcov = _curve_fit(model, data, start, sigma)
+        popt, _ = _curve_fit(model, data, start, sigma)
     except RuntimeError as exc:
         raise RuntimeError(f"The fit of '{model.name}' did not converge: {exc}") from exc
 
-    stderr_arr = np.sqrt(np.clip(np.diag(pcov), 0, None))
-    stderr_arr[~np.isfinite(np.diag(pcov))] = np.nan
-    params = dict(zip(model.params, map(float, popt), strict=True))
-    stderr = dict(zip(model.params, map(float, stderr_arr), strict=True))
-
     fitted = model.evaluate(data, popt)
     rss = float(np.sum((y - fitted) ** 2))
+
+    if sigma is None:
+        cov, unidentifiable = _covariance(model, data, popt, rss)
+    else:
+        weighted_rss = float(np.sum(((y - fitted) / sigma) ** 2))
+        cov, unidentifiable = _covariance(model, data, popt, weighted_rss, sigma)
+    variances = np.diag(cov)
+    stderr_arr = np.sqrt(np.clip(variances, 0, None))
+    stderr_arr[~np.isfinite(variances) | unidentifiable] = np.nan
+    params = dict(zip(model.params, map(float, popt), strict=True))
+    stderr = dict(zip(model.params, map(float, stderr_arr), strict=True))
     tss = float(np.sum((y - y.mean()) ** 2))
     r2 = 1 - rss / tss if tss > 0 else float("nan")
     aic, aicc, bic = information_criteria(rss, n, k)
@@ -372,7 +434,7 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
             rows.append({"model": model.name, "error": str(exc)})
             continue
         results[model.name] = res
-        rows.append({"model": model.name, "k": res.k, "n": res.n, "R2": res.r_squared,
+        rows.append({"model": model.name, "n_params": res.k, "n": res.n, "R2": res.r_squared,
                      "RSS": res.rss, "AICc": res.aicc, "BIC": res.bic,
                      "n_warnings": len(res.warnings)})
     table = pd.DataFrame(rows)

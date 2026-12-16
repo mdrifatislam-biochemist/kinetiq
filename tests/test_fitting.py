@@ -6,6 +6,8 @@ to validate a fitting method. Validation against published literature
 values is planned (see docs/ROADMAP.md).
 """
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -150,3 +152,56 @@ def test_result_table_and_prediction():
     assert list(table["parameter"]) == ["Vmax", "Km"]
     assert res.predict(substrate=[5.0])[0] == pytest.approx(5.0, rel=1e-4)
     assert "Vmax" in res.summary()
+
+
+# --- Regression tests for the QA audit of v0.1.0 -----------------------------
+
+def _mm_only_data():
+    """Michaelis-Menten data with no substrate inhibition (ONPG group 6, in uM/min)."""
+    data = kinetiq.read_data(Path(__file__).resolve().parents[1] / "validation" / "data" / "onpg_group6.csv")
+    data["rate"] *= 1000
+    return data
+
+
+def test_unidentifiable_parameter_has_no_fake_standard_error():
+    # Audit issue #1: fitting substrate inhibition to data without inhibition sends
+    # Ksi towards infinity; it must be reported as not determined, never as
+    # a perfectly precise value (previously Ksi = 8e8 +/- 7e-17).
+    res = kinetiq.fit(_mm_only_data(), "substrate_inhibition")
+    assert np.isnan(res.stderr["Ksi"])
+    assert np.isnan(res.ci["Ksi"][0]) and np.isnan(res.ci["Ksi"][1])
+    assert any("Ksi cannot be determined" in w for w in res.warnings)
+    # The other parameters keep honest (finite, not understated) errors.
+    assert np.isfinite(res.stderr["Vmax"]) and res.stderr["Vmax"] > 10
+    assert "not determined" in res.summary()
+
+
+def test_redundant_mixed_inhibition_constant_is_flagged():
+    Sg, Ig = np.meshgrid(np.geomspace(1, 100, 8), [0, 5, 15, 40])
+    S, I = np.repeat(Sg.ravel(), 2), np.repeat(Ig.ravel(), 2)
+    rate = simulate(m.competitive, {"Vmax": 100.0, "Km": 10.0, "Ki": 8.0}, substrate=S, inhibitor=I)
+    res = kinetiq.fit({"substrate": S, "inhibitor": I, "rate": rate}, "mixed")
+    if res.params["Kiu"] > 1e5:  # Kiu ran off to infinity: purely competitive data
+        assert np.isnan(res.stderr["Kiu"])
+    assert np.isfinite(res.stderr["Ki"])
+
+
+def test_well_posed_fits_report_finite_errors_matching_curve_fit():
+    from scipy.optimize import curve_fit
+    S = np.geomspace(0.5, 100, 10)
+    rate = m.michaelis_menten(S, 10, 5) * (1 + RNG.normal(0, 0.03, S.size))
+    res = kinetiq.fit({"substrate": S, "rate": rate}, "mm")
+    _, pcov = curve_fit(m.michaelis_menten, S, rate, p0=[10, 5])
+    assert np.allclose(list(res.stderr.values()), np.sqrt(np.diag(pcov)), rtol=1e-4)
+
+
+def test_comparison_table_uses_n_params_and_aicc_counts_variance():
+    # Audit issue #4: the column is called n_params, and AICc uses K = n_params + 1.
+    S = np.repeat(np.geomspace(0.5, 128, 9), 2)
+    data = {"substrate": S, "rate": simulate(m.michaelis_menten, {"Vmax": 12.0, "Km": 8.0}, substrate=S)}
+    table, _ = kinetiq.compare_models(data, ["michaelis_menten", "hill"])
+    assert "n_params" in table and "k" not in table
+    row = table.set_index("model").loc["michaelis_menten"]
+    K, n = row["n_params"] + 1, row["n"]
+    expected = n * np.log(row["RSS"] / n) + 2 * K + 2 * K * (K + 1) / (n - K - 1)
+    assert row["AICc"] == pytest.approx(expected)

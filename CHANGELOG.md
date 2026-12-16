@@ -12,6 +12,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (`validation/`, `tests/test_validation_literature.py`).
 - Test: a pure non-competitive inhibitor at [I] = Ki halves the apparent Vmax.
 
+### Fixed
+(from an external QA & statistical audit of v0.1.0)
+- Parameters that cannot be determined from the data (e.g. a substrate-inhibition constant
+  running off to infinity) were reported with a meaningless near-zero standard error
+  (e.g. 8e8 ± 7e-17), because SciPy's covariance uses a truncated pseudo-inverse. kinetiq
+  now computes the covariance itself from a scaled Jacobian, reports such parameters as
+  "not determined" with a plain-language warning, and no longer understates the other
+  parameters' errors in that fit. Well-posed fits are unchanged (validation against R).
+- `model_comparison.csv`: column `k` renamed to `n_params`; the report states that AICc and
+  BIC count the residual variance (K = n_params + 1).
+- Figures and reports: values rounded to the precision of their standard error and
+  consistent between figure and report; "±" labelled as standard error; fitted curves drawn
+  only over the measured concentration range; proper symbols (Vmax, Km, µM) and model names.
+
 ### Changed
 - Python 3.10 or newer is now required (Python 3.9 reached end of life in October 2025
   and is no longer available on GitHub's Linux test machines).
