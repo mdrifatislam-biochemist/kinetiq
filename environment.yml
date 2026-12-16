@@ -1,0 +1,26 @@
+# Conda environment for using and developing kinetiq.
+#
+#   conda env create -f environment.yml
+#   conda activate kinetiq
+#
+# Installs the scientific packages from conda-forge, then kinetiq itself
+# from this folder in "editable" mode (code changes take effect immediately).
+name: kinetiq
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=1.23
+  - scipy>=1.9
+  - pandas>=1.5
+  - matplotlib>=3.6
+  - jinja2>=3.0
+  - click>=8.0
+  - openpyxl>=3.0
+  # development tools
+  - pytest>=7
+  - pytest-cov>=4
+  - ruff>=0.4
+  - pip
+  - pip:
+      - -e .

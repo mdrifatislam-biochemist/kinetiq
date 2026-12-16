@@ -26,6 +26,14 @@ pip install -e ".[dev]"
 pytest                              # all tests should pass
 ```
 
+Or, with conda:
+
+```bash
+conda env create -f environment.yml
+conda activate kinetiq
+pytest
+```
+
 ## Making a change
 
 1. Create a branch: `git checkout -b my-change`.

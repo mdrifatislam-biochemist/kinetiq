@@ -27,6 +27,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   only over the measured concentration range; proper symbols (Vmax, Km, µM) and model names.
 
 ### Changed
+- Added `environment.yml` for installing with conda.
 - Python 3.10 or newer is now required (Python 3.9 reached end of life in October 2025
   and is no longer available on GitHub's Linux test machines).
 

@@ -36,6 +36,16 @@ kinetiq needs Python 3.10 or newer.
 pip install git+https://github.com/mdrifatislam-biochemist/kinetiq.git
 ```
 
+Or with **conda** (recommended if you use Anaconda/Miniforge), which also installs the
+development tools:
+
+```bash
+git clone https://github.com/mdrifatislam-biochemist/kinetiq.git
+cd kinetiq
+conda env create -f environment.yml
+conda activate kinetiq
+```
+
 (A `pip install kinetiq` release on PyPI is planned.)
 
 ## Quick start (command line)
