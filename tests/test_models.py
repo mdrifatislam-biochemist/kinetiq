@@ -63,3 +63,8 @@ def test_every_model_has_consistent_metadata():
         k = len(model.params)
         assert len(model.lower) == k and len(model.upper) == k, model.name
         assert set(model.units_like) <= set(model.params), model.name
+def test_noncompetitive_halves_vmax_when_inhibitor_equals_ki():
+    # Pure non-competitive inhibition: at [I] = Ki, apparent Vmax = Vmax / 2.
+    # At saturating substrate the rate approaches the apparent Vmax.
+    v = m.noncompetitive(1e9, 3.0, 10.0, 5.0, 3.0)  # S, I, Vmax, Km, Ki
+    assert v == pytest.approx(5.0, rel=1e-6)
