@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kinetiq"
+version = "0.1.0"
+description = "Reproducible enzyme kinetics and dose-response analysis with uncertainty and model comparison"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Md Rifat Islam" }]
+keywords = ["enzyme kinetics", "michaelis-menten", "enzyme inhibition", "IC50", "dose-response",
+            "biochemistry", "curve fitting", "bioinformatics"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Topic :: Scientific/Engineering :: Chemistry",
+]
+dependencies = [
+  "numpy>=1.23",
+  "scipy>=1.9",
+  "pandas>=1.5",
+  "matplotlib>=3.6",
+  "jinja2>=3.0",
+  "click>=8.0",
+  "openpyxl>=3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.4"]
+
+[project.scripts]
+kinetiq = "kinetiq.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mdrifatislam-biochemist/ClaudCloud"
+Issues = "https://github.com/mdrifatislam-biochemist/ClaudCloud/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kinetiq"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741"]  # "I" (inhibitor) is standard notation in enzyme kinetics

@@ -1,0 +1,118 @@
+"""Command-line interface: ``kinetiq fit`` and ``kinetiq models``.
+
+Examples
+--------
+Fit the best of the basic kinetic models and write a report::
+
+    kinetiq fit examples/data/michaelis_menten.csv --out results/
+
+Fit one specific model with 2000 bootstrap resamples::
+
+    kinetiq fit mydata.xlsx --model competitive --bootstrap 2000 --seed 1
+"""
+
+from __future__ import annotations
+
+import shlex
+import sys
+from pathlib import Path
+
+import click
+import matplotlib.pyplot as plt
+import pandas as pd
+
+from . import __version__
+from .fitting import compare_models, fit
+from .io import read_data
+from .models import MODEL_FAMILIES, MODELS
+from .plotting import plot_fit
+from .report import write_report
+
+
+def _auto_family(df: pd.DataFrame) -> str:
+    if "dose" in df.columns and "response" in df.columns:
+        return "dose-response"
+    if "inhibitor" in df.columns and (df["inhibitor"].fillna(0) > 0).any():
+        return "inhibition"
+    return "kinetics"
+
+
+@click.group()
+@click.version_option(__version__, prog_name="kinetiq")
+def main():
+    """kinetiq: reproducible enzyme kinetics and dose-response analysis."""
+
+
+@main.command("models")
+def list_models():
+    """List the available models."""
+    for family, names in MODEL_FAMILIES.items():
+        click.secho(f"\n{family}", bold=True)
+        for name in names:
+            click.echo(f"  {name:<22} {MODELS[name].description}")
+
+
+@main.command("fit")
+@click.argument("data", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("-m", "--model", "models", multiple=True,
+              help="Model to fit (repeat to compare several). Default: compare all models "
+                   "suited to the data's columns.")
+@click.option("-b", "--bootstrap", default=0, show_default=True,
+              help="Bootstrap resamples for confidence intervals (1000+ recommended for publication).")
+@click.option("--seed", type=int, default=None, help="Random seed for reproducible bootstrap results.")
+@click.option("--confidence", default=0.95, show_default=True, help="Confidence level of the intervals.")
+@click.option("--sheet", default=None, help="Excel sheet name (default: first sheet).")
+@click.option("-o", "--out", type=click.Path(file_okay=False, path_type=Path), default=Path("kinetiq_results"),
+              show_default=True, help="Output folder.")
+@click.option("--title", default=None, help="Title for the report.")
+def fit_command(data, models, bootstrap, seed, confidence, sheet, out, title):
+    """Fit model(s) to DATA (CSV, TSV or Excel) and write tables, figures and an HTML report."""
+    df = read_data(data, sheet=sheet)
+    units = df.attrs.get("units", {})
+
+    if not models:
+        family = _auto_family(df)
+        models = MODEL_FAMILIES[family]
+        click.echo(f"Detected a {family} data set; comparing: {', '.join(models)}")
+
+    out.mkdir(parents=True, exist_ok=True)
+    kwargs = dict(bootstrap=bootstrap, seed=seed, confidence=confidence)
+
+    if len(models) == 1:
+        try:
+            results = [fit(df, models[0], **kwargs)]
+        except (KeyError, ValueError, RuntimeError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        comparison = None
+    else:
+        try:
+            comparison, fitted = compare_models(df, models, **kwargs)
+        except KeyError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if not fitted:
+            raise click.ClickException("No model could be fitted:\n" + comparison.to_string(index=False))
+        results = [fitted[name] for name in comparison["model"] if name in fitted]
+        comparison.to_csv(out / "model_comparison.csv", index=False)
+
+    tables = []
+    for res in results:
+        click.echo("\n" + res.summary())
+        fig = plot_fit(res, out / f"{res.model.name}.png", units=units)
+        plt.close(fig)
+        table = res.to_frame()
+        table.insert(0, "model", res.model.name)
+        tables.append(table)
+    pd.concat(tables).to_csv(out / "parameters.csv", index=False)
+
+    if comparison is not None:
+        best = comparison.iloc[0]
+        click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.2f})", bold=True)
+
+    command = "kinetiq " + " ".join(shlex.quote(a) for a in sys.argv[1:])
+    report = write_report(results, out / "report.html", comparison=comparison, units=units,
+                          source=str(data), title=title or f"Kinetic analysis of {data.name}", command=command)
+    click.echo(f"\nResults written to {out}/ (report: {report.name})")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
