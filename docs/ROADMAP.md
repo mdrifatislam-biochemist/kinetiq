@@ -22,9 +22,9 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
 
 ## Phase 1 — Make it yours and make it real (weeks 1–4)
 
-- [ ] Rename the GitHub repository to `kinetiq` (Settings → General → Repository name), then update URLs in
-      `README.md`, `pyproject.toml`, `CITATION.cff` and `CONTRIBUTING.md`.
-- [ ] Get an ORCID (free, orcid.org) and add it to `CITATION.cff` and `paper/paper.md`.
+- [ ] Rename the GitHub repository to `kinetiq` (Settings → General → Repository name). URLs in
+      `README.md`, `pyproject.toml`, `CITATION.cff` and `CONTRIBUTING.md` already point to the new name.
+- [x] Get an ORCID and add it to `CITATION.cff` and `paper/paper.md` (0009-0006-3266-4938).
 - [ ] Read through `docs/PROJECT_GUIDE.md` and every file in `src/kinetiq/`; ask about anything unclear.
 - [x] **Literature validation, part 1** (done together, December 2026): kinetiq matches R's `nls()` to
       within 1.3 × 10⁻⁴ on 15 published datasets — see `validation/README.md`.

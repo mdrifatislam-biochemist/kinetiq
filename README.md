@@ -2,7 +2,7 @@
 
 **Reproducible enzyme kinetics and dose-response analysis, with honest uncertainty and model comparison.**
 
-[![Tests](https://github.com/mdrifatislam-biochemist/ClaudCloud/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/ClaudCloud/actions/workflows/tests.yml)
+[![Tests](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
@@ -33,7 +33,7 @@ IC50 can be repeated exactly by anyone, from the raw data file.
 kinetiq needs Python 3.9 or newer.
 
 ```bash
-pip install git+https://github.com/mdrifatislam-biochemist/ClaudCloud.git
+pip install git+https://github.com/mdrifatislam-biochemist/kinetiq.git
 ```
 
 (A `pip install kinetiq` release on PyPI is planned.)

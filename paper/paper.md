@@ -8,7 +8,7 @@ tags:
   - dose-response
 authors:
   - name: Md Rifat Islam
-    orcid: 0000-0000-0000-0000  # TODO: replace with your ORCID (register free at orcid.org)
+    orcid: 0009-0006-3266-4938
     affiliation: 1
 affiliations:
   - name: TODO – your department, university, country

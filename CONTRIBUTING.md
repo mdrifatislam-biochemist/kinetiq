@@ -5,7 +5,7 @@ from reporting a typo to adding a new kinetic model.
 
 ## Reporting bugs and asking for features
 
-Open an [issue](https://github.com/mdrifatislam-biochemist/ClaudCloud/issues) and include:
+Open an [issue](https://github.com/mdrifatislam-biochemist/kinetiq/issues) and include:
 
 - what you did (the command or code, and ideally a small data file),
 - what you expected to happen, and what happened instead,
@@ -18,8 +18,8 @@ If you are unsure how to analyse your data, open an issue with the label **quest
 ## Setting up a development copy
 
 ```bash
-git clone https://github.com/mdrifatislam-biochemist/ClaudCloud.git
-cd ClaudCloud
+git clone https://github.com/mdrifatislam-biochemist/kinetiq.git
+cd kinetiq
 python -m venv .venv
 source .venv/bin/activate          # on Windows: .venv\Scripts\activate
 pip install -e ".[dev]"

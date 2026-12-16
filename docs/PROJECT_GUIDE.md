@@ -6,7 +6,7 @@ the life sciences. Read it alongside the code.
 ## The map
 
 ```
-ClaudCloud/                      ← the repository (rename to "kinetiq" on GitHub)
+kinetiq/                         ← the repository
 ├── src/kinetiq/                 ← THE SOFTWARE ITSELF
 │   ├── __init__.py              ← front door: what `import kinetiq` gives you
 │   ├── models.py                ← the biochemistry: rate equations (Michaelis–Menten, inhibition…)

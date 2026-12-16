@@ -5,11 +5,11 @@ type: software
 authors:
   - family-names: Islam
     given-names: Md Rifat
-    # orcid: https://orcid.org/0000-0000-0000-0000   # TODO: add your ORCID
+    orcid: "https://orcid.org/0009-0006-3266-4938"
 version: 0.1.0
 date-released: 2026-12-16
 license: MIT
-repository-code: "https://github.com/mdrifatislam-biochemist/ClaudCloud"
+repository-code: "https://github.com/mdrifatislam-biochemist/kinetiq"
 keywords:
   - enzyme kinetics
   - Michaelis-Menten
