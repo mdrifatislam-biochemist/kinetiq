@@ -1,0 +1,13 @@
+# Beta-galactosidase initial rates vs ONPG, student group 8 (University of Malaga).
+# Redistributed from the R package 'renz' v0.2.1, J. C. Aledo (GPL >= 2).
+"substrate (mM)","rate (uM/min)"
+0.05,2.98
+0.1,5.2
+0.25,14.38
+0.5,30.3
+1,48.99
+2.5,86.25
+5,112.57
+8,136.24
+20,169.97
+30,177.71

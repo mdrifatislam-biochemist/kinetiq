@@ -1,0 +1,8 @@
+# T. cruzi trans-sialidase: rate vs donor (p-nitrophenyl alpha-sialoside) at 0.01 mM lactose.
+# Biochemistry 2008, 47, 3507-3512 (PMID 18284211).
+# Redistributed from the R package 'renz' v0.2.1, J. C. Aledo (GPL >= 2).
+"substrate (mM)","rate (mM/min)"
+2,0.146
+3.4,0.195
+5,0.231
+7.7,0.254
