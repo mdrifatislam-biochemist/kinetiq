@@ -205,3 +205,13 @@ def test_comparison_table_uses_n_params_and_aicc_counts_variance():
     K, n = row["n_params"] + 1, row["n"]
     expected = n * np.log(row["RSS"] / n) + 2 * K + 2 * K * (K + 1) / (n - K - 1)
     assert row["AICc"] == pytest.approx(expected)
+
+
+def test_note_when_constant_is_beyond_tested_range():
+    # Audit issue #5: Ksi about 3.5 x the highest substrate concentration.
+    rng = np.random.default_rng(5)
+    S = np.repeat(np.array([0.1, 0.2, 0.5, 1, 2, 4, 6.0]), 3)
+    rate = m.substrate_inhibition(S, 12.0, 0.03, 21.0) * (1 + rng.normal(0, 0.02, S.size))
+    res = kinetiq.fit({"substrate": S, "rate": rate}, "substrate_inhibition")
+    assert any(w.startswith("Note: Ksi") for w in res.warnings)
+

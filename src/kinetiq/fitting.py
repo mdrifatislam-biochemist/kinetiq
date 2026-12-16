@@ -356,6 +356,15 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                     f"the effect it describes is not detectable in these data, so a simpler model is "
                     f"probably more appropriate."
                 )
+        # Audit #5: a constant that is determined, but lies beyond the tested range.
+        if column in ("substrate", "inhibitor") and column in data and np.isfinite(se) and p not in ("Km", "K_half"):
+            top = float(np.max(data[column]))
+            if 2 * top < v <= 100 * top:
+                msgs.append(
+                    f"Note: {p} ({v:.3g}) is {v / top:.1f} times the highest tested {column} "
+                    f"concentration ({top:.3g}). It is still determined by the data, but its upper "
+                    f"limit is uncertain; measuring at higher concentrations would narrow it."
+                )
         for bound, label in ((model.lower[i], "lower"), (model.upper[i], "upper")):
             if np.isfinite(bound) and abs(v - bound) <= 1e-6 * max(1.0, abs(bound)):
                 msgs.append(f"{p} hit its {label} bound ({bound:g}); the model may not suit the data.")
