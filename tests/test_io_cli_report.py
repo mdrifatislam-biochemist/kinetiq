@@ -72,3 +72,24 @@ def test_cli_models_lists_everything():
     assert result.exit_code == 0
     for name in kinetiq.MODELS:
         assert name in result.output
+
+
+def test_cite_command_and_author_in_version(tmp_path):
+    from click.testing import CliRunner
+
+    from kinetiq import __version__
+    from kinetiq.citation import citation
+    from kinetiq.cli import main
+
+    runner = CliRunner()
+    out = runner.invoke(main, ["--version"]).output
+    assert __version__ in out and "Md Rifat Islam" in out and "kinetiq cite" in out
+    out = runner.invoke(main, ["cite"]).output
+    assert "Islam, M. R." in out and f"Version {__version__}" in out and "@software{kinetiq," in out
+    bib = runner.invoke(main, ["cite", "--bibtex"]).output
+    assert bib.startswith("@software{kinetiq,") and "Islam, Md Rifat" in bib and bib.rstrip().endswith("}")
+    # The HTML report carries the same citation.
+    data = Path(__file__).resolve().parents[1] / "examples" / "data" / "michaelis_menten.csv"
+    result = runner.invoke(main, ["fit", str(data), "-m", "michaelis_menten", "-o", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert citation() in (tmp_path / "report.html").read_text(encoding="utf-8")

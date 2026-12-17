@@ -1,4 +1,4 @@
-"""Command-line interface: ``kinetiq fit`` and ``kinetiq models``.
+"""Command-line interface: ``kinetiq fit``, ``kinetiq models`` and ``kinetiq cite``.
 
 Examples
 --------
@@ -22,6 +22,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from . import __version__
+from .citation import AUTHOR, bibtex, citation
 from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
 from .io import read_data
 from .models import MODEL_FAMILIES, MODELS
@@ -38,9 +39,26 @@ def _auto_family(df: pd.DataFrame) -> str:
 
 
 @click.group()
-@click.version_option(__version__, prog_name="kinetiq")
+@click.version_option(__version__, prog_name="kinetiq",
+                      message=f"%(prog)s, version %(version)s\nby {AUTHOR}. To cite kinetiq: kinetiq cite")
 def main():
-    """kinetiq: reproducible enzyme kinetics and dose-response analysis."""
+    """kinetiq: reproducible enzyme kinetics and dose-response analysis.
+
+    Written by Md Rifat Islam. To cite it, run: kinetiq cite
+    """
+
+
+@main.command("cite")
+@click.option("--bibtex", "as_bibtex", is_flag=True, help="Print only the BibTeX entry.")
+def cite(as_bibtex):
+    """Show how to cite kinetiq in a publication."""
+    if as_bibtex:
+        click.echo(bibtex())
+        return
+    click.echo("If kinetiq contributes to a publication, please cite it as:\n")
+    click.echo(f"  {citation()}\n")
+    click.echo("BibTeX (for LaTeX or reference managers):\n")
+    click.echo(bibtex())
 
 
 @main.command("models")

@@ -19,6 +19,7 @@ import scipy
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from . import __version__
+from .citation import citation
 from .fitting import WEIGHTING_LABELS, FitResult
 from .formatting import format_se, format_value, model_label, param_label
 from .plotting import plot_fit
@@ -103,7 +104,7 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
         ]
 
     html = template.render(
-        title=title, version=__version__, scipy_version=scipy.__version__,
+        title=title, version=__version__, scipy_version=scipy.__version__, citation=citation(),
         timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         source=source, sha256=_sha256(source), results=entries, comparison=comp_rows,
         command=command or "(Python API)",

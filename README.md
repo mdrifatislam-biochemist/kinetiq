@@ -163,8 +163,16 @@ Please follow the [Code of Conduct](https://github.com/mdrifatislam-biochemist/k
 
 ## Citation
 
-If you use kinetiq in your research, please cite it using the metadata in
-[CITATION.cff](CITATION.cff) (GitHub shows a "Cite this repository" button).
+If you use kinetiq in your research, please cite it. The command
+
+```bash
+kinetiq cite
+```
+
+prints a ready-to-use citation and a BibTeX entry (`kinetiq cite --bibtex` for BibTeX only);
+every HTML report also ends with the citation. The same metadata are in
+[CITATION.cff](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/CITATION.cff)
+(GitHub shows a "Cite this repository" button).
 
 ## License
 

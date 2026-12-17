@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `kinetiq cite` prints a ready-to-use citation and BibTeX entry (`--bibtex` for BibTeX only);
+  `kinetiq --version` and `kinetiq --help` name the author, and every HTML report ends with
+  the full citation instead of only "please cite kinetiq".
+
 ## [0.2.0] - 2026-12-17
 
 First release on PyPI (`pip install kinetiq`), archived on Zenodo.
