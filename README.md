@@ -4,6 +4,8 @@
 
 [![Tests](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/kinetiq)](https://pypi.org/project/kinetiq/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337053.svg)](https://doi.org/10.5281/zenodo.25337053)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 

@@ -6,6 +6,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Zenodo DOI (10.5281/zenodo.25337053, all versions) in `kinetiq cite`, the reports, CITATION.cff and a README badge.
+
 ## [0.2.1] - 2026-12-17
 
 First release archived on Zenodo (the 0.2.0 archive did not complete).

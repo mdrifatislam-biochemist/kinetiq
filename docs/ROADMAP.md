@@ -69,9 +69,8 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
 
 - [ ] Tutorial Jupyter notebook in `examples/` walking through a complete analysis.
 - [ ] Documentation website (MkDocs + GitHub Pages) with API reference and "which model should I use?" guide.
-- [ ] Publish to PyPI (`pip install kinetiq`): name checked free on 2026-12-17; release workflow
-      `.github/workflows/release.yml` added (trusted publishing). Needs your PyPI account setup + a GitHub release.
-- [ ] Archive a release on Zenodo to get a DOI (connect GitHub → Zenodo, then make a GitHub release).
+- [x] Publish to PyPI (`pip install kinetiq`): 0.2.0 and 0.2.1 released on 2026-12-17 via `.github/workflows/release.yml`.
+- [x] Archive a release on Zenodo: v0.2.1, DOI 10.5281/zenodo.25337053 (all versions).
 - [ ] Share with your lab, department, and online communities (Biostars, Reddit r/labrats, Bluesky/X);
       ask people to open issues. Evidence of real users strengthens the JOSS submission.
 

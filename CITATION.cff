@@ -7,6 +7,14 @@ authors:
     given-names: Md Rifat
     orcid: "https://orcid.org/0009-0006-3266-4938"
 version: 0.2.1
+doi: "10.5281/zenodo.25337053"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25337053"
+    description: "Zenodo archive, all versions (resolves to the latest)"
+  - type: doi
+    value: "10.5281/zenodo.25337054"
+    description: "Zenodo archive of version 0.2.1"
 date-released: 2026-12-17
 license: MIT
 repository-code: "https://github.com/mdrifatislam-biochemist/kinetiq"

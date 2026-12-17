@@ -16,7 +16,7 @@ TITLE = "kinetiq: reproducible enzyme kinetics and dose-response analysis"
 YEAR = 2026
 URL = "https://github.com/mdrifatislam-biochemist/kinetiq"
 #: Zenodo concept DOI (always resolves to the latest version); set once the archive exists.
-DOI: str | None = None
+DOI: str | None = "10.5281/zenodo.25337053"
 
 __all__ = ["AUTHOR", "citation", "bibtex"]
 
