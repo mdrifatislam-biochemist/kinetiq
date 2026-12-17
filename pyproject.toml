@@ -57,6 +57,9 @@ addopts = "-q"
 [tool.ruff]
 line-length = 120
 target-version = "py310"
+# Colab form fields (#@param) must stay on one line and cells import as they go,
+# so the notebooks are excluded from linting; they are tested by running them.
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

@@ -4,6 +4,7 @@
 
 [![Tests](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/LICENSE)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mdrifatislam-biochemist/kinetiq/blob/main/notebooks/kinetiq_colab.ipynb)
 [![PyPI](https://img.shields.io/pypi/v/kinetiq)](https://pypi.org/project/kinetiq/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337053.svg)](https://doi.org/10.5281/zenodo.25337053)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -29,6 +30,12 @@ Many labs still fit kinetic data with linearised plots (Lineweaver–Burk), whic
 experimental error, or with commercial software whose analyses are hard to reproduce.
 kinetiq is free, scriptable, and designed so that the analysis behind a reported Km or
 IC50 can be repeated exactly by anyone, from the raw data file.
+
+## Try it online, no installation
+
+Open the **[kinetiq Colab notebook](https://colab.research.google.com/github/mdrifatislam-biochemist/kinetiq/blob/main/notebooks/kinetiq_colab.ipynb)** in your browser, upload a CSV or Excel file and press ▶.
+It runs on Google Colab (free, needs a Google account), shows the results and lets you download the
+report. This is the easiest way to start if you do not write code.
 
 ## Installation
 

@@ -7,6 +7,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Google Colab notebook (`notebooks/kinetiq_colab.ipynb`) to run kinetiq in the browser without
+  installing anything: choose an example or upload a file, pick settings from menus, and download
+  the report. Linked from the README ("Open in Colab").
 - Validation of the inhibition models on published data: product inhibition of yeast alcohol
   dehydrogenase (Wratten & Cleland 1963; Dickenson & Dickinson 1978; digitised by Olson 2026,
   CC BY 4.0). kinetiq chooses the inhibition type predicted by the enzyme's mechanism in all four
