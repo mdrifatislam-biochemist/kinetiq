@@ -13,8 +13,8 @@ identifiers:
     value: "10.5281/zenodo.25337053"
     description: "Zenodo archive, all versions (resolves to the latest)"
   - type: doi
-    value: "10.5281/zenodo.25337054"
-    description: "Zenodo archive of version 0.2.1"
+    value: "10.5281/zenodo.25344114"
+    description: "Zenodo archive of version 0.2.2"
 date-released: 2026-12-17
 license: MIT
 repository-code: "https://github.com/mdrifatislam-biochemist/kinetiq"
