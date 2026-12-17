@@ -6,6 +6,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+First release archived on Zenodo (the 0.2.0 archive did not complete).
+
 ### Added
 - `kinetiq cite` prints a ready-to-use citation and BibTeX entry (`--bibtex` for BibTeX only);
   `kinetiq --version` and `kinetiq --help` name the author, and every HTML report ends with
@@ -13,7 +17,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [0.2.0] - 2026-12-17
 
-First release on PyPI (`pip install kinetiq`), archived on Zenodo.
+First release on PyPI (`pip install kinetiq`).
 
 ### Added
 - Validation on 15 published experimental datasets (Puromycin, β-galactosidase/ONPG, *T. cruzi*
