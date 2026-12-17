@@ -684,9 +684,11 @@ def _profile_ci(model, data, popt, sigma, weighted_rss, stderr, confidence):
             limit = lower[j] if direction < 0 else upper[j]
             for _ in range(80):
                 trial = inside + direction * step
-                if abs(trial - popt[j]) > far:
-                    break  # no crossing within a plausible range: unbounded
+                # Check the parameter's own limit first: a big step can jump past both
+                # it and the "far" distance, and a bounded side must end at its limit.
                 hit_limit = (direction < 0 and trial <= limit) or (direction > 0 and trial >= limit)
+                if not hit_limit and abs(trial - popt[j]) > far:
+                    break  # no crossing within a plausible range: unbounded
                 if hit_limit:
                     trial = limit + (1e-12 * max(1.0, abs(limit)) if direction < 0 else -1e-12 * max(1.0, abs(limit)))
                 if profile_rss(trial) > threshold:

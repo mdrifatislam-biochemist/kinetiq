@@ -27,6 +27,8 @@ Fixes from the v0.2.1 QA handoff report, plus the Colab notebook and the ADH inh
 - A warning now appears when an asymptotic interval of a positive parameter goes below zero, and
   points to profile or bootstrap intervals.
 - Interval limits that reach a parameter's technical floor are shown as 0 instead of 1e-12.
+- Profile intervals of a positive parameter could show a lower limit of −∞ when one search step
+  jumped past the parameter's floor; they now stop at the floor (0).
 - No more NumPy "invalid value" warnings when a parameter cannot be determined.
 - Stress tests (negative rates, missing and unbalanced replicates, missing values, partial curves) on
   all inhibition models and the 4PL model, under every weighting and interval method, ran without
