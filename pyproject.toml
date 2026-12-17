@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kinetiq"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reproducible enzyme kinetics and dose-response analysis with uncertainty and model comparison"
 readme = "README.md"
 license = "MIT"
@@ -17,6 +17,11 @@ classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Bio-Informatics",
   "Topic :: Scientific/Engineering :: Chemistry",
 ]
@@ -39,6 +44,8 @@ kinetiq = "kinetiq.cli:main"
 [project.urls]
 Homepage = "https://github.com/mdrifatislam-biochemist/kinetiq"
 Issues = "https://github.com/mdrifatislam-biochemist/kinetiq/issues"
+Changelog = "https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/CHANGELOG.md"
+Validation = "https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/validation/README.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kinetiq"]

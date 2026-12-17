@@ -6,8 +6,8 @@ authors:
   - family-names: Islam
     given-names: Md Rifat
     orcid: "https://orcid.org/0009-0006-3266-4938"
-version: 0.1.0
-date-released: 2026-12-16
+version: 0.2.0
+date-released: 2026-12-17
 license: MIT
 repository-code: "https://github.com/mdrifatislam-biochemist/kinetiq"
 keywords:

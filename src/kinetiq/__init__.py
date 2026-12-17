@@ -8,7 +8,7 @@ Quick start
 >>> print(result.summary())  # doctest: +SKIP
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .fitting import FitResult, compare_models, fit  # noqa: E402
 from .io import read_data  # noqa: E402

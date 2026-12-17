@@ -3,7 +3,7 @@
 **Reproducible enzyme kinetics and dose-response analysis, with honest uncertainty and model comparison.**
 
 [![Tests](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/LICENSE)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
@@ -17,7 +17,7 @@ to your plate-reader or spectrophotometer data. In one command it gives you:
 - publication-quality **figures with residual plots**, and
 - a single self-contained **HTML report** that records software versions and a checksum of your data file.
 
-![Competitive inhibition fit produced by kinetiq](docs/images/competitive_example.png)
+![Competitive inhibition fit produced by kinetiq](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/competitive_example.png)
 
 *Figure: kinetiq fit of the (simulated) competitive-inhibition example data set.*
 
@@ -31,6 +31,12 @@ IC50 can be repeated exactly by anyone, from the raw data file.
 ## Installation
 
 kinetiq needs Python 3.10 or newer.
+
+```bash
+pip install kinetiq
+```
+
+The latest development version can be installed from GitHub:
 
 ```bash
 pip install git+https://github.com/mdrifatislam-biochemist/kinetiq.git
@@ -143,17 +149,17 @@ table, fits = kinetiq.compare_models(data, ["michaelis_menten", "hill", "substra
   data cannot clearly distinguish two models.
 - **Validation**: kinetiq recovers known parameters from simulated data, reproduces R's `nls()` on
   15 published datasets, and its profile-likelihood intervals match the exact solution to 10⁻⁸
-  (see [validation/README.md](validation/README.md)).
+  (see [validation/README.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/validation/README.md)).
 
 ## Project status and roadmap
 
-kinetiq is in early development (v0.1). See [docs/ROADMAP.md](docs/ROADMAP.md) for planned
+kinetiq is in early development (v0.2). See [docs/ROADMAP.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/docs/ROADMAP.md) for planned
 features and the path to a peer-reviewed release.
 
 ## Contributing
 
-Bug reports, feature requests and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
-Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Bug reports, feature requests and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/CONTRIBUTING.md).
+Please follow the [Code of Conduct](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/CODE_OF_CONDUCT.md).
 
 ## Citation
 
@@ -162,7 +168,7 @@ If you use kinetiq in your research, please cite it using the metadata in
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/LICENSE).
 
 > **Note on example data:** all files in `examples/data/` are *simulated* from known parameters
 > (see `examples/make_example_data.py`) and are not real measurements.

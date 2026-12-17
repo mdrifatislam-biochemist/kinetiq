@@ -35,7 +35,7 @@ kinetiq solves for each bound directly. Results: `results/profile_comparison.csv
 
 | File(s) | Experiment | Model | Original source | Redistributed from |
 |---|---|---|---|---|
-| `puromycin_treated.csv`, `puromycin_untreated.csv` | Enzymatic reaction velocity in cells treated / untreated with puromycin | Michaelis–Menten | Treloar (1974); Bates & Watts (1988), *Nonlinear Regression Analysis and Its Applications*, Wiley, Appendix A1.3 | R `datasets` package |
+| `puromycin_treated.csv`, `puromycin_untreated.csv` | Galactosyltransferase (Golgi membranes): initial rate vs substrate, enzyme untreated / treated with puromycin | Michaelis–Menten | Treloar (1974), MSc thesis, University of Toronto; Bates & Watts (1988), *Nonlinear Regression Analysis and Its Applications*, Wiley, Appendix A1.3 | R `datasets` package |
 | `onpg_group1.csv` … `onpg_group8.csv` | β-galactosidase initial rate vs ONPG, eight student groups (University of Málaga) | Michaelis–Menten | Aledo, J. C. — R package `renz` v0.2.1 | CRAN `renz` |
 | `tcts_lactose_*.csv` | *Trypanosoma cruzi* trans-sialidase, rate vs donor at four lactose concentrations | Michaelis–Menten (apparent) | *Biochemistry* 2008, 47, 3507–3512 (PMID 18284211) | CRAN `renz` |
 | `ryegrass.csv` | Ryegrass root length vs ferulic acid | 4-parameter logistic | Inderjit, Streibig & Olofsdotter (2002), *Physiologia Plantarum* 114, 422–428 | CRAN `drc` |
@@ -45,8 +45,14 @@ measured values are facts, but please keep the attribution when reusing them.
 
 ### Note on the puromycin enzyme
 
-TODO (you): R's documentation only says "an enzymatic reaction". Check in Treloar (1974) or
-Bates & Watts (1988) which enzyme and reaction was measured, and add it to the table above.
+The data come from Margaret A. Treloar's MSc thesis, *Effects of Puromycin on
+Galactosyltransferase in Golgi Membranes* (University of Toronto, 1974), as given in R's
+dataset bibliography (`share/bibliographies/datasets.R` in the R sources) and in Bates & Watts
+(1988), Appendix A1.3. The enzyme is therefore **galactosyltransferase** in Golgi membranes. The
+amount of radioactive product was counted (counts/min) at each substrate concentration (ppm), and
+the initial rate (counts/min/min) was calculated from these counts; the experiment was done once
+with the enzyme treated with puromycin and once untreated. The thesis itself was not consulted:
+the exact substrate and enzyme source are not stated in these secondary sources.
 
 ## Comparison with published values
 

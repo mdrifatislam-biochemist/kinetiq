@@ -6,6 +6,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+First release on PyPI (`pip install kinetiq`), archived on Zenodo.
+
 ### Added
 - Validation on 15 published experimental datasets (Puromycin, β-galactosidase/ONPG, *T. cruzi*
   trans-sialidase, ryegrass dose-response) against R's `nls()`; agreement within 1.3e-4
