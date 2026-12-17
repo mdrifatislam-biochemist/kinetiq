@@ -16,6 +16,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
   experiments, and the three published constants lie inside its 95% profile intervals.
 - Zenodo DOI (10.5281/zenodo.25337053, all versions) in `kinetiq cite`, the reports, CITATION.cff and a README badge.
 
+### Fixed (v0.2.1 QA handoff report)
+- Blank points at [S] = 0 are now left out of `1/y` and `1/y2` weighted fits, with a warning. Their
+  predicted rate is zero, so relative weighting gave them almost infinite weight: with three blanks,
+  the Km interval under `1/y2` widened from about 2.7–3.6 to 0–204.
+- A warning now appears when an asymptotic interval of a positive parameter goes below zero, and
+  points to profile or bootstrap intervals.
+- Interval limits that reach a parameter's technical floor are shown as 0 instead of 1e-12.
+- No more NumPy "invalid value" warnings when a parameter cannot be determined.
+- Stress tests (negative rates, missing and unbalanced replicates, missing values, partial curves) on
+  all inhibition models and the 4PL model, under every weighting and interval method, ran without
+  errors.
+
 ## [0.2.1] - 2026-12-17
 
 First release archived on Zenodo (the 0.2.0 archive did not complete).

@@ -295,9 +295,11 @@ def _covariance(model: Model, data: dict, popt, rss: float, sigma=None):
             unidentifiable |= np.abs(vt[i]) > 0.1
 
     residual_variance = rss / max(n - k, 1)
-    with np.errstate(divide="ignore"):
+    # A zero singular value gives infinite (and inf * 0 = NaN) variances; those
+    # parameters are flagged as unidentifiable, so silence NumPy's warnings.
+    with np.errstate(divide="ignore", invalid="ignore"):
         inv_sq = np.where(sv > 0, 1.0 / sv**2, np.inf)
-    cov = (vt.T * inv_sq) @ vt * residual_variance * np.outer(scale, scale)
+        cov = (vt.T * inv_sq) @ vt * residual_variance * np.outer(scale, scale)
     return cov, unidentifiable
 
 
@@ -319,6 +321,19 @@ def _heteroscedasticity(fitted, residuals, sigma) -> tuple[float, float] | None:
 def _fmt_p(p):
     """Format a p-value for a sentence: never print 'p = 0.000'."""
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+
+
+def _blank_note(count: int, weighting: str) -> list[str]:
+    """Warning for blank points ([S] = 0) left out of a weighted fit."""
+    if not count:
+        return []
+    points = "point with [S] = 0 was" if count == 1 else "points with [S] = 0 were"
+    return [
+        f"{count} {points} left out of the {weighting}-weighted fit: the "
+        "predicted rate there is zero, so relative weighting would give them almost infinite "
+        "weight, and they carry no information about the parameters. Use weights='none' to "
+        "keep them, or subtract blanks before fitting."
+    ]
 
 
 def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
@@ -466,6 +481,15 @@ def fit(
     raw = as_data_dict(data)
     _check_columns(raw, model)
     data = _clean(raw, model)
+    dropped_blanks = 0
+    if weights != "none" and "substrate" in model.variables:
+        # A point at [S] = 0 has a predicted rate of exactly zero, so relative
+        # weighting (1/Y, 1/Y^2) would give it almost infinite weight while it
+        # says nothing about the parameters. Leave such blanks out.
+        blank = data["substrate"] == 0
+        dropped_blanks = int(blank.sum())
+        if dropped_blanks:
+            data = {c: a[~blank] for c, a in data.items()}
     y = data[_response_column(model)]
     n, k = len(y), len(model.params)
     if n <= k:
@@ -498,6 +522,7 @@ def fit(
 
     # Confidence intervals
     samples = None
+    extra_notes: list[str] = []
     if ci == "bootstrap":
         samples = _bootstrap(model, data, popt, fitted, n_boot=bootstrap, seed=seed, sigma=sigma)
         # Expanded percentile interval: use the quantiles of the bootstrap
@@ -527,12 +552,27 @@ def fit(
         t = stats.t.ppf(0.5 + confidence / 2, df=max(n - k, 1))
         ci_values = {p: (params[p] - t * stderr[p], params[p] + t * stderr[p]) for p in model.params}
         ci_method = "asymptotic (t distribution)"
+        for i, p in enumerate(model.params):
+            if model.lower[i] >= 0 and ci_values[p][0] < 0:
+                extra_notes.append(
+                    f"The asymptotic interval for {p} goes below zero, which is impossible for this "
+                    "parameter: a symmetric interval cannot describe its uncertainty here. Use profile "
+                    "or bootstrap intervals instead (ci='profile', or --ci profile on the command line)."
+                )
+
+    # Parameters kept strictly positive have a tiny technical lower bound
+    # (1e-12); an interval that runs down to it really reaches zero.
+    for i, p in enumerate(model.params):
+        lo, hi = ci_values[p]
+        if 0 < model.lower[i] < 1e-9 and 0 <= lo <= model.lower[i] * (1 + 1e-6):
+            ci_values[p] = (0.0, hi)
 
     return FitResult(
         model=model, data=data, params=params, stderr=stderr, ci=ci_values, ci_method=ci_method,
         confidence=confidence, rss=rss, r_squared=r2, n=n, aic=aic, aicc=aicc, bic=bic,
         bootstrap_samples=samples,
-        warnings=_diagnostics(model, data, params, stderr, fitted, sigma, weighting),
+        warnings=_blank_note(dropped_blanks, weighting)
+        + _diagnostics(model, data, params, stderr, fitted, sigma, weighting) + extra_notes,
         weighting=weighting, sigma=sigma, weighted_rss=weighted_rss,
     )
 

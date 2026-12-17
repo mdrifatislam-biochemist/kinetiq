@@ -1,5 +1,6 @@
 """Weighted fitting (audit issue #2) and confidence-interval methods (audit issue #3)."""
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ from click.testing import CliRunner
 import kinetiq
 from kinetiq import models as m
 from kinetiq.cli import main
-from kinetiq.fitting import information_criteria
+from kinetiq.fitting import fit, information_criteria
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -174,3 +175,53 @@ def test_weighted_comparison_reports_weighted_rss():
     assert "weighted RSS" in results["michaelis_menten"].summary()
     unweighted, _ = kinetiq.compare_models(data, ["michaelis_menten"])
     assert "weighted_RSS" not in unweighted
+
+
+# --- v0.2.1 QA handoff report ------------------------------------------------
+
+def _mm_with_blanks():
+    rng = np.random.default_rng(1)
+    s = np.array([0, 0, 0, 0.5, 1, 2, 4, 8, 16, 32], float)
+    v = 10 * s / (3 + s) * (1 + 0.05 * rng.standard_normal(len(s)))
+    v[:3] = [0.01, -0.02, 0.005]
+    return {"substrate": s, "rate": v}
+
+
+@pytest.mark.parametrize("weights", ["1/y", "1/y2"])
+@pytest.mark.parametrize("ci", ["asymptotic", "profile", "bootstrap"])
+def test_blank_points_left_out_of_weighted_fits(weights, ci):
+    data = _mm_with_blanks()
+    res = fit(data, "michaelis_menten", weights=weights, ci=ci, bootstrap=100, seed=1)
+    assert res.n == 7
+    assert any("[S] = 0 were left out" in w for w in res.warnings)
+    lo, hi = res.ci["Km"]
+    assert 2 < lo < res.params["Km"] < hi < 5
+    assert res.stderr["Km"] < 0.5
+
+
+def test_blank_points_kept_in_unweighted_fit():
+    res = fit(_mm_with_blanks(), "michaelis_menten")
+    assert res.n == 10
+    assert not any("left out" in w for w in res.warnings)
+
+
+def test_negative_asymptotic_bound_is_flagged():
+    s = np.array([0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30], float)
+    v = 200 * s / (3 + s * (1 + s / 400))
+    v *= 1 + 0.08 * np.random.default_rng(3).standard_normal(len(s))
+    res = fit({"substrate": s, "rate": v}, "substrate_inhibition", weights="1/y2")
+    flagged = {p for p in res.params if any(f"interval for {p} goes below zero" in w for w in res.warnings)}
+    negative = {p for p, (lo, _) in res.ci.items() if lo < 0}
+    assert flagged == negative
+
+
+def test_profile_lower_limit_shown_as_zero():
+    rng = np.random.default_rng(7)
+    s = np.tile([0.5, 1, 2, 5, 10, 20], 4) / 20
+    i = np.repeat([0, 1, 3, 10], 6).astype(float)
+    v = 100 * s / (2 * (1 + i / 1.5) + s * (1 + i / 8)) + rng.normal(0, 2, len(s))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # no NumPy "invalid value" warnings either
+        res = fit({"substrate": s, "inhibitor": i, "rate": v}, "mixed", weights="1/y2", ci="profile")
+    for lo, _ in res.ci.values():
+        assert lo == 0 or lo > 1e-6
