@@ -22,8 +22,7 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
 
 ## Phase 1 — Make it yours and make it real (weeks 1–4)
 
-- [ ] Rename the GitHub repository to `kinetiq` (Settings → General → Repository name). URLs in
-      `README.md`, `pyproject.toml`, `CITATION.cff` and `CONTRIBUTING.md` already point to the new name.
+- [x] Rename the GitHub repository to `kinetiq`.
 - [x] Get an ORCID and add it to `CITATION.cff` and `paper/paper.md` (0009-0006-3266-4938).
 - [ ] Read through `docs/PROJECT_GUIDE.md` and every file in `src/kinetiq/`; ask about anything unclear.
 - [x] **Literature validation, part 1** (done together, December 2026): kinetiq matches R's `nls()` to
@@ -54,18 +53,22 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
       highest concentration tested.
 - [x] **Follow-up QA report** (bootstrap freeze on a diverged Ksi, rounding when SE > estimate,
       ∞ for open-ended bootstrap limits, weighted RSS column and IRLS label): all four fixed.
+- [x] **v0.2.1 QA handoff report** (blank [S] = 0 points under 1/Y² weighting, asymptotic intervals
+      below zero, stress tests on messy inhibition and 4PL data): fixed in v0.2.2.
 
 - [ ] Plate-reader import: read a 96-well layout plus a plate map (which well = which condition).
 - [ ] Initial-rate calculation from progress curves (absorbance vs. time → slope of the linear phase),
       including unit conversion with the extinction coefficient (Beer–Lambert).
 - [ ] Blank/background subtraction and outlier flagging.
-- [ ] Weighted fitting option in the command-line tool (`sigma` already exists in the Python API).
+- [x] Weighted fitting option in the command-line tool (`--weights 1/y` or `1/y2`).
 - [ ] Global fitting of several data sets sharing parameters.
 - [ ] Simple web app (Streamlit) so colleagues can use kinetiq without installing Python.
+      (First step done: the Google Colab notebook, `notebooks/kinetiq_colab.ipynb`.)
 
 ## Phase 3 — Documentation and users (weeks 8–14, overlapping)
 
-- [ ] Tutorial Jupyter notebook in `examples/` walking through a complete analysis.
+- [ ] Tutorial Jupyter notebook walking through a complete analysis in Python code. (The Colab
+      notebook covers point-and-click use; a code tutorial for the Python API is still missing.)
 - [ ] Documentation website (MkDocs + GitHub Pages) with API reference and "which model should I use?" guide.
 - [x] Publish to PyPI (`pip install kinetiq`): 0.2.0, 0.2.1 and 0.2.2 released on 2026-12-17 via `.github/workflows/release.yml`.
 - [x] Archive a release on Zenodo: v0.2.1 and v0.2.2 (v0.2.2: 10.5281/zenodo.25344114); concept DOI 10.5281/zenodo.25337053 (all versions).

@@ -1,0 +1,39 @@
+name: Bug report
+description: kinetiq crashed, gave a wrong result, or did something unexpected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting a problem. A small data file that shows it helps most.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do?
+      description: The command or Python code you ran.
+      placeholder: kinetiq fit mydata.csv --weights 1/y2 --ci profile
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+      description: Paste any error message or the part of the output that looks wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: Attach the data file (drag it here) or paste a few rows. Remove anything confidential.
+  - type: input
+    id: version
+    attributes:
+      label: kinetiq version
+      description: The output of `kinetiq --version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and Python version
+      placeholder: Windows 11, Python 3.12 (or Google Colab)

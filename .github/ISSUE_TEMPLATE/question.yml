@@ -1,0 +1,16 @@
+name: Question
+description: Not sure how to analyse your data or read the results? Ask here.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Describe your experiment, what you ran, and what you would like to know.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: kinetiq version
+      description: The output of `kinetiq --version`, if you have it installed.

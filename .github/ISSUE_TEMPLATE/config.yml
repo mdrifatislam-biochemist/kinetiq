@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Try kinetiq in the browser (Google Colab)
+    url: https://colab.research.google.com/github/mdrifatislam-biochemist/kinetiq/blob/main/notebooks/kinetiq_colab.ipynb
+    about: Run kinetiq on your own data without installing anything.

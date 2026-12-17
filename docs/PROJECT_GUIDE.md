@@ -12,6 +12,8 @@ kinetiq/                         ← the repository
 │   ├── models.py                ← the biochemistry: rate equations (Michaelis–Menten, inhibition…)
 │   ├── fitting.py               ← the statistics: fitting, confidence intervals, AICc, warnings
 │   ├── io.py                    ← reading CSV/Excel files and recognising column names
+│   ├── formatting.py            ← rounding numbers sensibly (e.g. 464 ± 1300) for reports
+│   ├── citation.py              ← author, DOI and the text printed by `kinetiq cite`
 │   ├── plotting.py              ← making figures
 │   ├── report.py                ← building the HTML report
 │   ├── cli.py                   ← the `kinetiq` command you type in a terminal
@@ -25,9 +27,11 @@ kinetiq/                         ← the repository
 │   ├── scripts/                 ← R scripts: export the data, make reference fits
 │   ├── results/                 ← comparison table and figure
 │   └── compare.py               ← fits everything with kinetiq and compares with R
+├── notebooks/                   ← Google Colab notebook: use kinetiq in the browser, no install
 ├── paper/                       ← draft JOSS paper (paper.md) and references (paper.bib)
 ├── docs/                        ← this guide, the roadmap, README images
-├── .github/workflows/           ← GitHub Actions: run tests / build paper PDF automatically
+├── .github/workflows/           ← GitHub Actions: run tests, build the paper PDF, publish releases to PyPI
+├── .github/ISSUE_TEMPLATE/      ← forms people fill in when they report a bug or ask a question
 ├── pyproject.toml               ← package "ID card": name, version, dependencies
 ├── README.md                    ← the front page people see on GitHub
 ├── CHANGELOG.md                 ← what changed in each version

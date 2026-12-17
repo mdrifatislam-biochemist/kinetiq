@@ -13,7 +13,7 @@ Open an [issue](https://github.com/mdrifatislam-biochemist/kinetiq/issues) and i
 
 ## Getting help
 
-If you are unsure how to analyse your data, open an issue with the label **question**.
+If you are unsure how to analyse your data, [open a question](https://github.com/mdrifatislam-biochemist/kinetiq/issues/new/choose).
 
 ## Setting up a development copy
 

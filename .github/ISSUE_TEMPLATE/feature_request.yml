@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a new model, option or improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do with your data?
+      description: Describe the experiment and the analysis you need, e.g. "fit partial mixed inhibition".
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: Other software, or a workaround in kinetiq.
+  - type: textarea
+    id: refs
+    attributes:
+      label: References
+      description: Papers or textbooks that describe the model or method, if any.

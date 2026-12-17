@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- README: removed the outdated "PyPI release is planned" note, shows how to download an example
+  file after `pip install`, and mentions the blank-point rule and the ADH validation.
+- GitHub Actions updated to their current versions (Node.js 24); the release workflow can be run
+  by hand to build and test the package without publishing.
+
+### Added
+- Issue forms (bug report, feature request, question) and a pull-request checklist.
+
 ## [0.2.2] - 2026-12-17
 
 Fixes from the v0.2.1 QA handoff report, plus the Colab notebook and the ADH inhibition validation.

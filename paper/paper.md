@@ -65,9 +65,10 @@ free and scriptable).
 `kinetiq` provides Michaelis–Menten, Hill, substrate-inhibition, competitive,
 uncompetitive, non-competitive and mixed inhibition models and the four-parameter logistic
 dose-response model. Parameters are estimated by bounded non-linear least squares using
-SciPy [@virtanen2020]. Asymptotic standard errors are always reported; optionally,
-residual-bootstrap percentile intervals are computed with a user-supplied random seed so
-that they are exactly reproducible. When several models are fitted, they are ranked by
+SciPy [@virtanen2020], optionally weighted (1/Y or 1/Y², by iteratively reweighted least squares)
+when the scatter grows with the rate. Asymptotic standard errors are always reported; optionally,
+profile-likelihood intervals or residual-bootstrap (expanded percentile) intervals are computed,
+the latter with a user-supplied random seed so that they are exactly reproducible. When several models are fitted, they are ranked by
 AICc and Akaike weights. Diagnostics flag common experimental-design problems, for example
 a substrate range that does not reach $K_m$, or an inhibition constant far outside the
 tested concentrations. Results are written as CSV tables, figures with residual panels
@@ -76,7 +77,9 @@ input file. Data handling uses NumPy and pandas [@harris2020; @mckinney2010].
 
 # Validation
 
-<!-- TODO: rewrite in your own words; add the inhibition dataset once done. -->
+<!-- TODO: rewrite in your own words. Add bibliography entries for Wratten & Cleland (1963),
+     Dickenson & Dickinson (1978) and Olson (2026, doi:10.5281/zenodo.25022181) after checking
+     each reference yourself; see validation/README.md. -->
 
 The test suite checks that `kinetiq` recovers known parameters from simulated data for every
 model, that bootstrap intervals achieve close to nominal coverage, and that AICc identifies
@@ -87,7 +90,10 @@ the mechanism used to simulate the data. In addition, `kinetiq` was compared wit
 difference of $1.3 \times 10^{-4}$ (\autoref{fig:validation}). For Michaelis–Menten data the
 profile-likelihood interval of $K_m$ can be computed exactly; `kinetiq`'s profile intervals match
 it to $10^{-8}$ on 14 datasets, whereas R's `confint()` deviates by up to 1.3% and fails on a
-dataset containing a transcription error.
+dataset containing a transcription error. On published product-inhibition data for yeast alcohol
+dehydrogenase (Wratten & Cleland 1963; Dickenson & Dickinson 1978), `kinetiq` selects the inhibition
+type predicted by the enzyme's ordered mechanism in all four experiments, and the three published
+inhibition constants lie inside its 95% profile-likelihood intervals.
 
 ![Parameter estimates and standard errors from kinetiq and R's nls() for 32 parameters in 15
 published datasets.\label{fig:validation}](validation.png)

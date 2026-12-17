@@ -61,8 +61,6 @@ conda env create -f environment.yml
 conda activate kinetiq
 ```
 
-(A `pip install kinetiq` release on PyPI is planned.)
-
 ## Quick start (command line)
 
 1. Put your data in a CSV or Excel file, one measurement per row:
@@ -105,10 +103,11 @@ conda activate kinetiq
    | `--weights 1/y2` | The error is a constant percentage of the rate (kinetiq warns you when the scatter grows with the rate) |
    | `--weights 1/y` | The variance grows in proportion to the rate |
 
-Try it on the bundled examples:
+Try it on an example data set (download it, or use `examples/data/` in a cloned copy of the repository):
 
 ```bash
-kinetiq fit examples/data/competitive_inhibition.csv --bootstrap 1000 --seed 1
+curl -O https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/examples/data/competitive_inhibition.csv
+kinetiq fit competitive_inhibition.csv --bootstrap 1000 --seed 1
 ```
 
 ## Quick start (Python)
@@ -145,6 +144,7 @@ table, fits = kinetiq.compare_models(data, ["michaelis_menten", "hill", "substra
 - **Weighting** (`--weights 1/y` or `1/y2`): iteratively reweighted least squares, with weights taken
   from the fitted curve (not the noisy measurements). kinetiq tests whether the scatter grows with
   the response (Spearman correlation of |residual| vs fitted value) and suggests weighting if it does.
+  Blank points at [S] = 0 are left out of weighted fits (their predicted rate is zero), with a note.
 - **Uncertainty**: standard errors from the Jacobian, computed without truncation so that parameters
   the data cannot determine are reported as "not determined" rather than with a misleading error.
   Three kinds of confidence interval:
@@ -157,8 +157,9 @@ table, fits = kinetiq.compare_models(data, ["michaelis_menten", "hill", "substra
 - **Model selection**: corrected Akaike Information Criterion (AICc). A ΔAICc below ~2 means the
   data cannot clearly distinguish two models.
 - **Validation**: kinetiq recovers known parameters from simulated data, reproduces R's `nls()` on
-  15 published datasets, and its profile-likelihood intervals match the exact solution to 10⁻⁸
-  (see [validation/README.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/validation/README.md)).
+  15 published datasets, its profile-likelihood intervals match the exact solution to 10⁻⁸, and it
+  picks the inhibition type predicted by the mechanism in published yeast alcohol dehydrogenase
+  product-inhibition data (see [validation/README.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/validation/README.md)).
 
 ## Project status and roadmap
 
