@@ -66,3 +66,23 @@ def test_profile_ci_agrees_with_r_for_dose_response(profile_comparison):
     for col in ("low", "high"):
         rel = ((rye[f"kinetiq_{col}"] - rye[f"r_{col}"]).abs() / rye[f"r_{col}"].abs()).max()
         assert rel < 0.02
+
+
+@pytest.fixture(scope="module")
+def inhibition():
+    return compare.run_inhibition_comparison()
+
+
+def test_inhibition_type_matches_mechanism(inhibition):
+    # Yeast ADH follows an ordered Bi Bi mechanism, which predicts competitive inhibition
+    # of NADH by NAD+ and mixed/non-competitive patterns for the other product pairs.
+    assert inhibition["type_ok"].all(), inhibition[["dataset", "best_model", "expected"]]
+
+
+def test_inhibition_constants_match_wratten_cleland_1963(inhibition):
+    checked = inhibition.dropna(subset=["published"])
+    assert len(checked) == 3
+    # Every published constant lies inside kinetiq's 95% profile-likelihood interval.
+    assert checked["published_in_ci"].all(), checked
+    fig3 = checked.set_index("dataset").loc["adh_wratten1963_fig3"]
+    assert fig3["kinetiq"] == pytest.approx(0.61, rel=0.05)  # Kiq of NAD+, published 0.61 +/- 0.05 mM

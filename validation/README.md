@@ -39,9 +39,11 @@ kinetiq solves for each bound directly. Results: `results/profile_comparison.csv
 | `onpg_group1.csv` … `onpg_group8.csv` | β-galactosidase initial rate vs ONPG, eight student groups (University of Málaga) | Michaelis–Menten | Aledo, J. C. — R package `renz` v0.2.1 | CRAN `renz` |
 | `tcts_lactose_*.csv` | *Trypanosoma cruzi* trans-sialidase, rate vs donor at four lactose concentrations | Michaelis–Menten (apparent) | *Biochemistry* 2008, 47, 3507–3512 (PMID 18284211) | CRAN `renz` |
 | `ryegrass.csv` | Ryegrass root length vs ferulic acid | 4-parameter logistic | Inderjit, Streibig & Olofsdotter (2002), *Physiologia Plantarum* 114, 422–428 | CRAN `drc` |
+| `adh_wratten1963_fig1/2/3.csv`, `adh_dickenson1978_fig7.csv` | Yeast alcohol dehydrogenase, product inhibition (substrate × inhibitor grids) | competitive / mixed / non-competitive | Wratten & Cleland (1963) *Biochemistry* 2, 935–941; Dickenson & Dickinson (1978) *Biochem. J.* 171, 613–627 | Olson (2026), Zenodo doi:10.5281/zenodo.25022181 (CC BY 4.0) |
 
-The data files carry their source in their first lines. They come from GPL-licensed R packages;
-measured values are facts, but please keep the attribution when reusing them.
+The data files carry their source in their first lines. Most come from GPL-licensed R packages;
+the ADH files come from a CC BY 4.0 dataset. Measured values are facts, but please keep the
+attribution when reusing them.
 
 ### Note on the puromycin enzyme
 
@@ -90,7 +92,36 @@ python validation/compare.py
 Results: `results/r_reference.csv`, `results/comparison.csv`, `results/comparison.png`.
 Reference fits were made with R 4.3.3.
 
-## Still missing: enzyme inhibition
+## Enzyme inhibition: yeast alcohol dehydrogenase
 
-No suitable published inhibition dataset (raw rates at several inhibitor concentrations plus
-reported Ki) was found in R packages. See the roadmap for how to add one.
+Yeast alcohol dehydrogenase (ADH) is inhibited by its own products. Because it follows an
+*ordered Bi Bi* mechanism (NAD⁺ binds first, NADH leaves last), theory predicts the inhibition
+type of each product: **competitive** for NAD⁺ against NADH, and **mixed / non-competitive** for
+the other product–substrate pairs. This tests whether kinetiq chooses the right model, not only
+whether it fits. Run `python validation/compare.py`; the table is written to
+`results/inhibition_comparison.csv` and checked by `tests/test_validation_literature.py`.
+
+| Experiment (file) | Expected | kinetiq's choice (Akaike weight) | Constant | kinetiq (95% profile CI) | Published (± SE) | Verified? |
+|---|---|---|---|---|---|---|
+| NAD⁺ vs NADH, Wratten & Cleland Fig. 3 (`adh_wratten1963_fig3.csv`) | competitive | competitive (0.75) | Ki (slope) | 0.598 mM (0.516–0.696) | 0.61 ± 0.05 mM | ☐ |
+| acetaldehyde vs ethanol, Fig. 1 (`adh_wratten1963_fig1.csv`) | mixed / non-comp. | mixed (0.999) | Kiu (intercept) | 0.85 mM (0.57–1.55) | 0.67 ± 0.12 mM | ☐ |
+| ethanol vs acetaldehyde, Fig. 2 (`adh_wratten1963_fig2.csv`) | mixed / non-comp. | non-competitive (0.49; mixed 0.41) | Kiu (intercept) | 58 mM (41–91) | 43 ± 8 mM | ☐ |
+| acetaldehyde vs ethanol, Dickenson & Dickinson Fig. 7 (`adh_dickenson1978_fig7.csv`) | mixed / non-comp. | mixed (0.999) | – | – | – | – |
+
+All three published constants lie inside kinetiq's 95% profile-likelihood intervals. In a
+double-reciprocal (Lineweaver–Burk) plot the "slope" inhibition constant corresponds to kinetiq's
+Ki and the "intercept" constant to Kiu.
+
+**Sources.** Wratten, C. C. & Cleland, W. W. (1963). Product inhibition studies on yeast and liver
+alcohol dehydrogenases. *Biochemistry* 2, 935–941. Dickenson, C. J. & Dickinson, F. M. (1978).
+Inhibition by ethanol, acetaldehyde and trifluoroethanol of reactions catalysed by yeast and horse
+liver alcohol dehydrogenases. *Biochem. J.* 171, 613–627. The data points were digitised from the
+published figures by D. G. Olson (2026), *Consensus Enzyme Kinetics: curated literature datasets
+and thermodynamically consistent kinetic models (S. cerevisiae ADH1)*, v0.9.0, Zenodo,
+doi:10.5281/zenodo.25022181, licensed **CC BY 4.0**; kinetiq redistributes them under that license
+with this attribution.
+
+**Caveats.** (1) The points were read from printed double-reciprocal plots, so they carry small
+reading errors. (2) Rates in the 1963 paper are relative (ΔA₃₄₀/min), so only Km and Ki/Kiu are
+comparable, not Vmax. (3) The published constants above were taken from Olson's curated table and
+**must be checked by you against Table I of Wratten & Cleland (1963)** before being quoted.

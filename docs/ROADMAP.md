@@ -31,10 +31,8 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
 - [ ] **Literature validation, part 2 (you):**
   - [ ] Verify the "Published" values in `validation/README.md` against the original sources
         (Bates & Watts 1988 is in most university libraries; Ritz et al. 2015 is open access) and tick them.
-  - [ ] Find one published **enzyme inhibition** dataset (raw rates at several inhibitor concentrations
-        and a reported Ki). Good places: supplementary tables of papers, enzymology textbooks
-        (e.g. Cornish-Bowden, *Fundamentals of Enzyme Kinetics*), or your own lab's past data.
-        Add it to `validation/data/`, extend `validation/scripts/r_reference.R`, and rerun.
+  - [x] Find one published **enzyme inhibition** dataset: yeast ADH product inhibition (Wratten & Cleland 1963;
+        Dickenson & Dickinson 1978), see `validation/README.md`. **You:** check the published constants in the paper.
 - [ ] **Outlier warning:** the ONPG group 2 dataset shows a single typo can inflate Km four-fold.
       Add a diagnostic that flags points with unusually large standardised residuals (with a test using
       `validation/data/onpg_group2.csv`). A good first feature to write yourself.

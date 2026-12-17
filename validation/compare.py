@@ -10,6 +10,7 @@ Writes:
     validation/results/comparison.png   kinetiq vs R estimates (should lie on the diagonal)
     paper/validation.png                the same figure, for the JOSS paper
     validation/results/profile_comparison.csv   profile-likelihood CIs: kinetiq, R, exact
+    validation/results/inhibition_comparison.csv  inhibition type and constants vs the 1963/1978 papers
 and prints a summary.
 """
 
@@ -88,6 +89,46 @@ def run_profile_comparison() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+#: Product-inhibition experiments on yeast alcohol dehydrogenase. "expected" is the
+#: inhibition type predicted by the enzyme's ordered Bi Bi mechanism (and reported in
+#: the papers); "published" are the constants reported by Wratten & Cleland (1963,
+#: Table I, value and standard error in mM). Their slope constant corresponds to
+#: kinetiq's Ki and their intercept constant to Kiu (mixed model).
+INHIBITION_CASES = [
+    {"dataset": "adh_wratten1963_fig3", "expected": ("competitive",),
+     "constant": ("competitive", "Ki"), "published": (0.61, 0.05)},
+    {"dataset": "adh_wratten1963_fig1", "expected": ("mixed", "noncompetitive"),
+     "constant": ("mixed", "Kiu"), "published": (0.67, 0.12)},
+    {"dataset": "adh_wratten1963_fig2", "expected": ("mixed", "noncompetitive"),
+     "constant": ("mixed", "Kiu"), "published": (43.0, 8.0)},
+    {"dataset": "adh_dickenson1978_fig7", "expected": ("mixed", "noncompetitive"),
+     "constant": None, "published": None},
+]
+
+
+def run_inhibition_comparison() -> pd.DataFrame:
+    """Does kinetiq choose the mechanistically expected inhibition type, and do its
+    constants (with profile-likelihood 95% CIs) agree with the published ones?"""
+    rows = []
+    for case in INHIBITION_CASES:
+        data = kinetiq.read_data(DATA / f"{case['dataset']}.csv")
+        table, results = kinetiq.compare_models(
+            data, ["competitive", "uncompetitive", "noncompetitive", "mixed"], ci="profile")
+        best = table["model"].iloc[0]
+        row = {"dataset": case["dataset"], "n": int(table["n"].iloc[0]), "best_model": best,
+               "akaike_weight": float(table["akaike_weight"].iloc[0]),
+               "expected": " or ".join(case["expected"]), "type_ok": best in case["expected"]}
+        if case["constant"]:
+            model, p = case["constant"]
+            res = results[model]
+            row.update({"constant": f"{model}:{p}", "kinetiq": res.params[p],
+                        "ci_low": res.ci[p][0], "ci_high": res.ci[p][1],
+                        "published": case["published"][0], "published_se": case["published"][1]})
+            row["published_in_ci"] = row["ci_low"] <= row["published"] <= row["ci_high"]
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def plot(df: pd.DataFrame, path: Path) -> None:
     import matplotlib.pyplot as plt
 
@@ -137,3 +178,8 @@ if __name__ == "__main__":
     print(f"Profile-likelihood CIs for Km vs exact solution ({len(exact)} datasets): "
           f"kinetiq max relative error {err_k:.1e}; R confint() {err_r:.1e} "
           f"on the {len(r_ok)} datasets where R's profiler succeeds")
+
+    inh = run_inhibition_comparison()
+    inh.to_csv(RESULTS / "inhibition_comparison.csv", index=False)
+    print("\nEnzyme inhibition (yeast ADH, Wratten & Cleland 1963; Dickenson & Dickinson 1978):")
+    print(inh.to_string(index=False, float_format=lambda v: f"{v:.4g}"))

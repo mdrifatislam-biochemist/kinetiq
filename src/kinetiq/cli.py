@@ -96,7 +96,8 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
     if not models:
         family = _auto_family(df)
         models = MODEL_FAMILIES[family]
-        click.echo(f"Detected a {family} data set; comparing: {', '.join(models)}")
+        article = "an" if family[0] in "aeiou" else "a"
+        click.echo(f"Detected {article} {family} data set; comparing: {', '.join(models)}")
 
     out.mkdir(parents=True, exist_ok=True)
     kwargs = dict(weights=weights, ci=ci_method, bootstrap=bootstrap, seed=seed, confidence=confidence)

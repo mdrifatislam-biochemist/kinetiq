@@ -1,0 +1,30 @@
+# Yeast alcohol dehydrogenase: product inhibition by acetaldehyde, ethanol varied (Fig. 1); NAD+ fixed at 0.58 mM.
+# Wratten, C. C. & Cleland, W. W. (1963). Product inhibition studies on yeast and liver alcohol
+#   dehydrogenases. Biochemistry 2, 935-941. Yeast ADH (crystalline), 25 C, pH 7.15.
+# Points digitised from the published figure by D. G. Olson (2026), Consensus Enzyme Kinetics:
+#   curated literature datasets ... (S. cerevisiae ADH1), v0.9.0, Zenodo, doi:10.5281/zenodo.25022181,
+#   licensed CC BY 4.0. Rates are 1/(1/v) read from double-reciprocal plots; expect small reading errors.
+# substrate = ethanol, inhibitor = acetaldehyde ; rate = initial dA340/min (relative, not per enzyme)
+substrate (mM),inhibitor (mM),rate (OD340/min)
+14.37,0.0,0.126
+14.37,0.0,0.1308
+21.43,0.0,0.1499
+21.43,0.0,0.1593
+35.64,0.0,0.2011
+97.58,0.0,0.2631
+97.58,0.0,0.2761
+14.37,0.125,0.0774
+14.37,0.125,0.0791
+21.43,0.125,0.1019
+35.64,0.125,0.131
+35.64,0.125,0.1398
+97.58,0.125,0.2062
+97.58,0.125,0.2129
+14.37,0.25,0.0492
+14.37,0.25,0.0502
+21.43,0.25,0.0667
+21.43,0.25,0.0675
+35.64,0.25,0.1022
+35.64,0.25,0.1055
+97.58,0.25,0.1592
+97.58,0.25,0.1638

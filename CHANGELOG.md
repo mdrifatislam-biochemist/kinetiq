@@ -7,6 +7,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Validation of the inhibition models on published data: product inhibition of yeast alcohol
+  dehydrogenase (Wratten & Cleland 1963; Dickenson & Dickinson 1978; digitised by Olson 2026,
+  CC BY 4.0). kinetiq chooses the inhibition type predicted by the enzyme's mechanism in all four
+  experiments, and the three published constants lie inside its 95% profile intervals.
 - Zenodo DOI (10.5281/zenodo.25337053, all versions) in `kinetiq cite`, the reports, CITATION.cff and a README badge.
 
 ## [0.2.1] - 2026-12-17
