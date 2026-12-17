@@ -6,6 +6,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-17
+
+Fixes from the v0.2.1 QA handoff report, plus the Colab notebook and the ADH inhibition validation.
+
 ### Added
 - Google Colab notebook (`notebooks/kinetiq_colab.ipynb`) to run kinetiq in the browser without
   installing anything: choose an example or upload a file, pick settings from menus, and download
