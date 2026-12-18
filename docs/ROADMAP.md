@@ -64,6 +64,9 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
 - [x] Weighted fitting option in the command-line tool (`--weights 1/y` or `1/y2`).
 - [ ] Global fitting of several data sets sharing parameters.
 - [x] Simple web app (Streamlit): `kinetiq app`. Also the Google Colab notebook.
+- [x] Windows installer (`kinetiq-<version>-windows-setup.exe`), built and tested on GitHub Actions.
+- [ ] Test the installer on a real Windows laptop, then release it with v0.3.0.
+- [ ] Code signing: apply to the SignPath Foundation (free for open source); see docs/WINDOWS.md.
 - [ ] Put the app online (Streamlit Community Cloud) so people can use it without installing anything.
 - [ ] Ask 2–3 lab colleagues to try the app on their own data and write down what confused them.
 

@@ -13,6 +13,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   It calls the same functions as `kinetiq fit` and shows the equivalent command. Built with Streamlit;
   `app/streamlit_app.py` lets it be hosted on Streamlit Community Cloud.
 - The example data sets (and the real yeast ADH data set) are now installed with the package.
+- **Windows installer** (`kinetiq-<version>-windows-setup.exe`, attached to each GitHub release): installs
+  kinetiq as a normal program with its own window, Start-menu entry and icon; no Python and no
+  administrator rights needed. Built and tested (self-test, silent install and uninstall) by a new
+  GitHub Actions workflow; see `docs/WINDOWS.md`, which also describes the code-signing plan.
+  New `desktop` extra (`pip install "kinetiq[desktop]"`) and `python -m kinetiq.desktop` launcher.
 - **Publication outputs:** every figure can be downloaded as a 600-dpi PNG and as vector PDF and SVG,
   and a ready-to-adapt **Methods paragraph** describes exactly what was done (models, weighting,
   model selection, interval method, parameters with units). `kinetiq fit` writes it as `methods.txt`.

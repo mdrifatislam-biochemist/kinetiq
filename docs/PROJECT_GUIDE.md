@@ -18,6 +18,8 @@ kinetiq/                         ← the repository
 │   ├── report.py                ← building the HTML report
 │   ├── cli.py                   ← the `kinetiq` command you type in a terminal
 │   ├── app.py                   ← the point-and-click app (`kinetiq app`), built with Streamlit
+│   ├── methods.py               ← writes the Methods paragraph for reports and theses
+│   ├── desktop.py               ← opens the app in its own window (behind kinetiq.exe)
 │   ├── _launcher/               ← tiny script `kinetiq app` hands to Streamlit
 │   └── templates/report.html.j2 ← HTML/CSS layout of the report
 ├── tests/                       ← automatic checks that the software gives correct answers
@@ -29,11 +31,12 @@ kinetiq/                         ← the repository
 │   ├── scripts/                 ← R scripts: export the data, make reference fits
 │   ├── results/                 ← comparison table and figure
 │   └── compare.py               ← fits everything with kinetiq and compares with R
+├── packaging/windows/           ← recipe for kinetiq.exe and its installer (see docs/WINDOWS.md)
 ├── app/                         ← entry point for hosting the app online (Streamlit Community Cloud)
 ├── notebooks/                   ← Google Colab notebook: use kinetiq in the browser, no install
 ├── paper/                       ← draft JOSS paper (paper.md) and references (paper.bib)
 ├── docs/                        ← this guide, the roadmap, README images
-├── .github/workflows/           ← GitHub Actions: run tests, build the paper PDF, publish releases to PyPI
+├── .github/workflows/           ← GitHub Actions: run tests, build the paper PDF, publish releases to PyPI, build the Windows installer
 ├── .github/ISSUE_TEMPLATE/      ← forms people fill in when they report a bug or ask a question
 ├── pyproject.toml               ← package "ID card": name, version, dependencies
 ├── README.md                    ← the front page people see on GitHub

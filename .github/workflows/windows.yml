@@ -1,0 +1,62 @@
+# Builds the Windows program (kinetiq.exe) and its installer, then tests both.
+# Runs on every push to main that touches the code or packaging, by hand
+# (Actions -> Windows installer -> Run workflow), and on every release, where the
+# installer is attached to the release page for people to download.
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "packaging/**", "pyproject.toml", ".github/workflows/windows.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # only used to attach the installer to a release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install kinetiq and the build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[desktop]" pyinstaller
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build kinetiq.exe and the installer
+        run: python packaging/windows/build.py
+      - name: Self-test the built program
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\kinetiq\kinetiq.exe -ArgumentList "--self-test", "$env:RUNNER_TEMP\selftest" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\selftest\self-test.txt"
+          if ($p.ExitCode -ne 0) { Get-ChildItem "$env:LOCALAPPDATA\kinetiq\logs" -ErrorAction SilentlyContinue | Get-Content; exit 1 }
+          if (-not (Test-Path "$env:RUNNER_TEMP\selftest\report.html")) { Write-Error "report.html missing"; exit 1 }
+      - name: Test a silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\kinetiq-*-windows-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\kinetiq\kinetiq.exe"
+          if (-not (Test-Path $exe)) { Write-Error "kinetiq.exe was not installed"; exit 1 }
+          $p = Start-Process $exe -ArgumentList "--self-test", "$env:RUNNER_TEMP\installed" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Start-Process "$env:LOCALAPPDATA\Programs\kinetiq\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
+          "Installed, ran and uninstalled: OK"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kinetiq-windows-setup
+          path: dist/kinetiq-*-windows-setup.exe
+      - name: Attach the installer to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/kinetiq-*-windows-setup.exe --clobber

@@ -40,7 +40,15 @@ report. This is the easiest way to start if you do not write code.
 ## Point-and-click app
 
 kinetiq includes an app for people who prefer menus to commands: load a file (or an example, or type
-the numbers in), choose the settings, press **Analyse**, and download the report.
+the numbers in), choose the settings, press **Analyse**, and download the report, publication-quality
+figures (600-dpi PNG, PDF, SVG) and a ready-to-adapt Methods paragraph.
+
+**Windows, no Python needed:** download `kinetiq-<version>-windows-setup.exe` from the
+[Releases page](https://github.com/mdrifatislam-biochemist/kinetiq/releases), install it, and start
+kinetiq from the Start menu. See [docs/WINDOWS.md](docs/WINDOWS.md) (including what to do about the
+"Windows protected your PC" message).
+
+**With Python (any system):**
 
 ```bash
 pip install "kinetiq[app]"
