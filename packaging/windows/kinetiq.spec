@@ -21,7 +21,8 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports + ["kinetiq.desktop", "kinetiq.app", "matplotlib.backends.backend_agg",
-                                   "matplotlib.backends.backend_pdf", "matplotlib.backends.backend_svg"],
+                                   "matplotlib.backends.backend_pdf", "matplotlib.backends.backend_svg",
+                                   "openpyxl", "xlrd"],
     excludes=["tkinter", "IPython", "pytest", "PyQt5", "PyQt6", "PySide2", "PySide6"],
     noarchive=False,
 )

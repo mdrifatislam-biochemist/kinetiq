@@ -1,7 +1,7 @@
 """Build kinetiq.exe and its Windows installer.
 
 Run on Windows from the repository root, in an environment where kinetiq is
-installed (not in editable mode) together with the build tools:
+installed (not in editable mode, i.e. without -e) together with the build tools:
 
     pip install ".[desktop]" pyinstaller
     python packaging/windows/build.py
@@ -12,6 +12,7 @@ dist/kinetiq-<version>-windows-setup.exe (the installer; needs Inno Setup 6).
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -27,9 +28,24 @@ def version() -> str:
     return kinetiq.__version__
 
 
+def numeric_version(v: str) -> str:
+    """'0.3.0rc1' -> '0.3.0': Windows version fields take numbers only."""
+    parts = re.findall(r"\d+", re.match(r"[\d.]+", v).group(0))[:3]
+    return ".".join((parts + ["0", "0", "0"])[:3])
+
+
+def check_installation() -> None:
+    """The bundle needs a normal (not editable) install, which contains the example data."""
+    import kinetiq
+
+    if not (Path(kinetiq.__file__).parent / "example_data").is_dir():
+        sys.exit("kinetiq is installed in editable mode (pip install -e), so the example data are missing. "
+                 'Run: pip install ".[desktop]" (without -e), then build again.')
+
+
 def write_version_info(v: str) -> None:
     """Windows 'Details' tab of kinetiq.exe: name, version, publisher."""
-    numbers = tuple(int(x) for x in (v.split(".") + ["0", "0", "0"])[:4])
+    numbers = tuple(int(x) for x in (numeric_version(v).split(".") + ["0"]))
     (HERE / "version_info.txt").write_text(f"""VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
   kids=[
@@ -57,6 +73,7 @@ def find_iscc() -> str | None:
 
 
 def main() -> int:
+    check_installation()
     v = version()
     print(f"Building kinetiq {v}")
     write_version_info(v)
@@ -67,7 +84,8 @@ def main() -> int:
     if iscc is None:
         print("Inno Setup not found: built dist/kinetiq/ only (install Inno Setup 6 for the installer).")
         return 0
-    subprocess.run([iscc, f"/DAppVersion={v}", str(HERE / "kinetiq.iss")], cwd=HERE, check=True)
+    subprocess.run([iscc, f"/DAppVersion={v}", f"/DNumericVersion={numeric_version(v)}", str(HERE / "kinetiq.iss")],
+                   cwd=HERE, check=True)
     print(f"Installer: dist/kinetiq-{v}-windows-setup.exe")
     return 0
 

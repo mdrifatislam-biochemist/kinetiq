@@ -6,6 +6,9 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef NumericVersion
+  #define NumericVersion "0.0.0"
+#endif
 
 [Setup]
 AppId={{8E3C2C1B-6F4A-4C1E-9B7D-5A2F0D9C4E61}
@@ -29,9 +32,12 @@ UninstallDisplayName=kinetiq {#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; kinetiq.exe holds this mutex while open: setup asks to close kinetiq before updating or uninstalling.
+AppMutex=kinetiq-desktop-app
+CloseApplications=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 VersionInfoDescription=kinetiq installer
 
 [Tasks]
@@ -48,4 +54,5 @@ Name: "{autodesktop}\kinetiq"; Filename: "{app}\kinetiq.exe"; Tasks: desktopicon
 Filename: "{app}\kinetiq.exe"; Description: "Start kinetiq now"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{localappdata}\kinetiq\logs"
+; logs and the window's browser data
+Type: filesandordirs; Name: "{localappdata}\kinetiq"

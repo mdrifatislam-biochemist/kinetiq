@@ -6,8 +6,10 @@ native window (pywebview, which uses the Edge WebView2 engine built into
 Windows 10 and 11). Closing the window stops the server. Nothing leaves the
 computer: the server only listens on 127.0.0.1.
 
-If no native window can be created, the app opens in the default browser
-instead and keeps running until the server stops.
+The window appears at once with a "Starting…" page and shows the app as soon
+as the server is ready. Only one copy runs at a time. If no native window can
+be created, the app opens in the default browser instead, and a small message
+box stays open as the way to close kinetiq.
 
 Command-line use (mostly for testing)::
 
@@ -39,18 +41,35 @@ def _frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
-def log_dir() -> Path:
+def data_dir() -> Path:
+    """Per-user folder for logs and the window's browser data (%LOCALAPPDATA%\\kinetiq)."""
     base = os.environ.get("LOCALAPPDATA") or os.path.join(Path.home(), ".local", "state")
-    path = Path(base) / "kinetiq" / "logs"
+    path = Path(base) / "kinetiq"
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def log_dir() -> Path:
+    path = data_dir() / "logs"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _open_log(name: str):
+    """A log file for this process; a second copy of kinetiq gets its own file."""
+    try:
+        return open(log_dir() / f"{name}.log", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
+    except OSError:
+        try:
+            return open(log_dir() / f"{name}-{os.getpid()}.log", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
+        except OSError:
+            return open(os.devnull, "w")  # noqa: SIM115
 
 
 def _redirect_output(name: str) -> None:
     """A windowed .exe has no console: send output to a log file instead of nowhere."""
     if _frozen() or sys.stdout is None or sys.stderr is None:
-        stream = open(log_dir() / f"{name}.log", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
-        sys.stdout = sys.stderr = stream
+        sys.stdout = sys.stderr = _open_log(name)
 
 
 def free_port() -> int:
@@ -80,8 +99,15 @@ def serve(port: int) -> int:
 
 def start_server(port: int) -> subprocess.Popen:
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no black console window on Windows
-    return subprocess.Popen(server_command(port), creationflags=flags,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Anything the server prints before it opens its own log (e.g. a missing DLL or an
+    # antivirus block) lands here, so a bug report always has something to show.
+    early = _open_log("server-start")
+    return subprocess.Popen(server_command(port), creationflags=flags, stdout=early, stderr=subprocess.STDOUT)
+
+
+# Local connections must never go through a proxy: on campus networks the system proxy
+# setting would otherwise send even 127.0.0.1 to the proxy, and the check would fail.
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def wait_until_up(url: str, server: subprocess.Popen, timeout: float = 120.0) -> bool:
@@ -90,7 +116,7 @@ def wait_until_up(url: str, server: subprocess.Popen, timeout: float = 120.0) ->
         if server.poll() is not None:
             return False
         try:
-            with urllib.request.urlopen(url + "/_stcore/health", timeout=2) as response:  # noqa: S310
+            with _LOCAL.open(url + "/_stcore/health", timeout=2) as response:
                 if response.status == 200:
                     return True
         except OSError:
@@ -99,7 +125,74 @@ def wait_until_up(url: str, server: subprocess.Popen, timeout: float = 120.0) ->
     return False
 
 
-def _show_window(url: str) -> bool:
+def stop_server(server: subprocess.Popen) -> None:
+    if server.poll() is None:
+        server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait(timeout=10)
+
+
+_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
+font-family:'Segoe UI',system-ui,sans-serif;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff}}
+.box{{text-align:center;max-width:34em;padding:2em}} h1{{font-size:3em;margin:0 0 .2em}}
+p{{font-size:1.1em;line-height:1.5;opacity:.95}} .dot{{animation:b 1.2s infinite}}
+@keyframes b{{50%{{opacity:.2}}}} code{{background:rgba(255,255,255,.2);padding:.1em .3em;border-radius:4px}}
+</style></head><body><div class="box"><h1>kinetiq</h1>{body}</div></body></html>"""
+LOADING_PAGE = _PAGE.format(body="<p>Starting<span class='dot'>…</span></p>"
+                            "<p>The first start after installing can take up to half a minute.</p>")
+ERROR_PAGE = _PAGE.format(body="<p>kinetiq could not start.</p><p>Please report this at "
+                          "github.com/mdrifatislam-biochemist/kinetiq/issues and attach the files in "
+                          "<code>{logs}</code> (press Windows+R, paste that path, press Enter).</p>")
+
+_MUTEX_NAME = "kinetiq-desktop-app"  # also named in kinetiq.iss (AppMutex), so the installer waits for it
+_mutex = None
+
+
+def _first_instance() -> bool:
+    """True unless another kinetiq window is already open (Windows only)."""
+    global _mutex
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    _mutex = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
+    return kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+
+
+def _message(text: str, error: bool = False) -> None:
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text, "kinetiq", 0x10 if error else 0x40)
+    else:
+        print(text, file=sys.stderr)
+
+
+def _window_size(webview) -> tuple[int, int]:
+    """Fit the window on small laptop screens (and at 125-150% display scaling)."""
+    width, height = 1360, 900
+    try:
+        screen = webview.screens[0]
+        width = min(width, int(screen.width * 0.92))
+        height = min(height, int(screen.height * 0.88))
+    except Exception:  # screen size unknown: keep the default
+        pass
+    return width, height
+
+
+def _load_when_ready(window, url: str, server: subprocess.Popen) -> None:
+    if wait_until_up(url, server):
+        window.load_url(url)
+    else:
+        window.load_html(ERROR_PAGE.replace("{logs}", str(log_dir())))
+
+
+def _show_window(url: str, server: subprocess.Popen) -> bool:
     """Show the app in a native window; False if that is not possible here."""
     try:
         import webview
@@ -108,47 +201,47 @@ def _show_window(url: str) -> bool:
     try:
         webview.settings["ALLOW_DOWNLOADS"] = True  # reports, figures and ZIP files
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # DOI, GitHub links
-        webview.create_window("kinetiq", url, width=1360, height=900, min_size=(1000, 680),
-                              text_select=True)
-        webview.start(private_mode=False)
+        width, height = _window_size(webview)
+        # The window opens at once with a "Starting…" page, then shows the app when it is ready.
+        window = webview.create_window("kinetiq", html=LOADING_PAGE, width=width, height=height,
+                                       min_size=(720, 480), text_select=True)
+        webview.start(_load_when_ready, (window, url, server), private_mode=False,
+                      storage_path=str(data_dir() / "window"))
         return True
     except Exception as exc:  # no WebView2 runtime, no GUI toolkit, ...
         print(f"Could not open a window ({exc}); using the web browser instead.", file=sys.stderr)
         return False
 
 
-def _error_box(message: str) -> None:
-    if sys.platform == "win32":
-        import ctypes
-
-        ctypes.windll.user32.MessageBoxW(None, message, "kinetiq", 0x10)
-    else:
-        print(message, file=sys.stderr)
-
-
 def run() -> int:
     _redirect_output("kinetiq")
+    if not _first_instance():
+        _message("kinetiq is already open. Look for its window in the taskbar (the first start can take "
+                 "up to half a minute).")
+        return 0
     port = free_port()
     url = f"http://127.0.0.1:{port}"
     server = start_server(port)
     try:
+        if _show_window(url, server):
+            return 0
+        # No native window: use the web browser, and keep a small message open as the "off switch".
         if not wait_until_up(url, server):
-            _error_box("kinetiq could not start. Please report this, attaching the files in\n"
-                       f"{log_dir()}\nat https://github.com/mdrifatislam-biochemist/kinetiq/issues")
+            _message("kinetiq could not start. Please report this at "
+                     "https://github.com/mdrifatislam-biochemist/kinetiq/issues and attach the files in\n"
+                     f"{log_dir()}", error=True)
             return 1
-        if not _show_window(url):
-            import webbrowser
+        import webbrowser
 
-            webbrowser.open(url)
-            server.wait()  # keep serving until the user stops it
+        webbrowser.open(url)
+        if sys.platform == "win32":
+            _message("kinetiq is open in your web browser.\n\nKeep this message open while you work. "
+                     "Click OK when you have finished, to close kinetiq.")
+        else:
+            server.wait()
         return 0
     finally:
-        if server.poll() is None:
-            server.terminate()
-            try:
-                server.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                server.kill()
+        stop_server(server)
 
 
 def self_test(out_dir: str) -> int:
@@ -180,9 +273,20 @@ def self_test(out_dir: str) -> int:
         try:
             up = wait_until_up(f"http://127.0.0.1:{port}", server)
         finally:
-            server.terminate()
-        (out / "self-test.txt").write_text(f"best model: {best}\nserver started: {up}\n", encoding="utf-8")
-        return 0 if (best == "competitive" and up) else 1
+            stop_server(server)
+        # Excel files: write the example as .xlsx and read it back.
+        df.to_excel(out / "example.xlsx", index=False)
+        excel_ok = len(read_data(out / "example.xlsx")) == len(df)
+        try:
+            import webview  # noqa: F401
+
+            window_ok = True
+        except ImportError:
+            window_ok = not _frozen()  # the installed program must include the window library
+        (out / "self-test.txt").write_text(
+            f"best model: {best}\nserver started: {up}\nexcel: {excel_ok}\nwindow library: {window_ok}\n",
+            encoding="utf-8")
+        return 0 if (best == "competitive" and up and excel_ok and window_ok) else 1
     except Exception as exc:  # report anything, never crash silently
         import traceback
 
