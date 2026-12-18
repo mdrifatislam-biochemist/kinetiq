@@ -13,6 +13,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   It calls the same functions as `kinetiq fit` and shows the equivalent command. Built with Streamlit;
   `app/streamlit_app.py` lets it be hosted on Streamlit Community Cloud.
 - The example data sets (and the real yeast ADH data set) are now installed with the package.
+- **Publication outputs:** every figure can be downloaded as a 600-dpi PNG and as vector PDF and SVG,
+  and a ready-to-adapt **Methods paragraph** describes exactly what was done (models, weighting,
+  model selection, interval method, parameters with units). `kinetiq fit` writes it as `methods.txt`.
+- Fill-in CSV templates (kinetics, inhibition, dose-response) in the app, and a plain message when an
+  uploaded file has no measured values yet.
 - Modern look for the app: gradient header, dark sidebar with numbered steps, summary tiles for the
   results, card-style sections (`kinetiq/templates/app.css`).
 - `kinetiq app` opens the browser itself (also under WSL, through Windows) and skips Streamlit's

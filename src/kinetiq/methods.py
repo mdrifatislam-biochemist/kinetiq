@@ -1,0 +1,103 @@
+"""A ready-to-adapt "Methods" paragraph describing a kinetiq analysis.
+
+Students and researchers must describe how parameters were obtained. This
+writes that description from the settings that were actually used, so it
+cannot drift from the analysis. It is a starting point: authors should
+check it and adapt it to their journal's style.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import __version__
+from .citation import DOI
+from .formatting import format_se, format_value, model_label, pretty_unit
+
+_WEIGHTING = {
+    "none": "with equal weights",
+    "1/y": "with weights proportional to 1/Ŷ (iteratively reweighted using the fitted curve)",
+    "1/y2": "with relative weighting, weights proportional to 1/Ŷ² (iteratively reweighted using the fitted curve)",
+    "custom": "with user-supplied standard deviations as weights",
+}
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _model_names(names) -> str:
+    """'competitive, mixed and uncompetitive inhibition' style list."""
+    labels = [model_label(m) for m in names]
+    lowered = [lab if lab.startswith(("Michaelis", "Hill")) else lab[0].lower() + lab[1:] for lab in labels]
+    return _join(lowered)
+
+
+def _ci_phrase(res, seed=None) -> str:
+    pct = f"{res.confidence:.0%}"
+    method = res.ci_method
+    if method.startswith("profile"):
+        return f"{pct} profile-likelihood confidence intervals"
+    if method.startswith("bootstrap"):
+        detail = method[method.find("(") + 1:method.rfind(")")] if "(" in method else ""
+        seed_text = f", random seed {seed}" if seed is not None else ""
+        return f"{pct} residual-bootstrap confidence intervals (expanded percentile; {detail}{seed_text})"
+    return f"{pct} asymptotic confidence intervals (t distribution)"
+
+
+def _number(value: float, se: float) -> str:
+    if np.isnan(value):
+        return "not determined"
+    if np.isinf(value):
+        return "∞" if value > 0 else "−∞"
+    return format_value(value, se).replace("-", "−")
+
+
+def _parameter_list(res, units: dict) -> str:
+    parts = []
+    for p, value in res.params.items():
+        se = res.stderr[p]
+        low, high = res.ci[p]
+        column = res.model.units_like.get(p)
+        unit = f" {pretty_unit(units[column])}" if column and units.get(column) else ""
+        if np.isfinite(se):
+            lo, hi = _number(low, se), _number(high, se)
+            sep = " to " if lo.startswith("−") or hi.startswith("−") else "–"
+            parts.append(f"{p} = {_number(value, se)} ± {format_se(se)}{unit} ({lo}{sep}{hi})")
+        else:
+            parts.append(f"{p} = {format_value(value, None)}{unit} (not determined by the data)")
+    return "; ".join(parts)
+
+
+def methods_text(results, comparison=None, units: dict | None = None, seed: int | None = None) -> str:
+    """Methods paragraph for a fit (``results[0]`` is the reported model)."""
+    units = units or {}
+    best = results[0]
+    kind = "Dose-response data" if best.model.kind == "dose-response" else "Initial-rate data"
+    sentences = []
+    if comparison is not None and len(comparison) > 1:
+        names = _model_names(comparison["model"])
+        sentences.append(
+            f"{kind} (n = {best.n}) were analysed with kinetiq {__version__} (Islam, 2026; "
+            f"https://doi.org/{DOI}). The {names} models were each fitted to the untransformed data by "
+            f"non-linear least squares (trust-region reflective algorithm, SciPy) {_WEIGHTING[best.weighting]}.")
+        top = comparison.iloc[0]
+        sentences.append(
+            "The models were compared with the corrected Akaike information criterion (AICc); the "
+            f"{_model_names([top['model']])} model had the lowest AICc (Akaike weight {top['akaike_weight']:.2f}).")
+        close = comparison[(comparison["delta_AICc"] > 0) & (comparison["delta_AICc"] < 2)]
+        if len(close):
+            sentences.append("The data could not clearly distinguish it from the "
+                             + _model_names(close["model"]) + " model (ΔAICc < 2).")
+    else:
+        sentences.append(
+            f"{kind} (n = {best.n}) were analysed with kinetiq {__version__} (Islam, 2026; "
+            f"https://doi.org/{DOI}). The {_model_names([best.model.name])} model was fitted to the untransformed "
+            f"data by non-linear least squares (trust-region reflective algorithm, SciPy) "
+            f"{_WEIGHTING[best.weighting]}.")
+    if any("[S] = 0" in w and "left out" in w for w in best.warnings):
+        sentences.append("Blank measurements at zero substrate concentration were excluded from the weighted fit.")
+    sentences.append(
+        f"Parameters are reported as estimate ± standard error, with {_ci_phrase(best, seed)} in "
+        f"parentheses: {_parameter_list(best, units)}.")
+    return " ".join(sentences)

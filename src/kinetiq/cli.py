@@ -193,6 +193,9 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
         best = comparison.iloc[0]
         click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.2f})", bold=True)
 
+    from .methods import methods_text
+
+    (out / "methods.txt").write_text(methods_text(results, comparison, units, seed=seed) + "\n", encoding="utf-8")
     command = "kinetiq " + " ".join(shlex.quote(a) for a in sys.argv[1:])
     report = write_report(results, out / "report.html", comparison=comparison, units=units,
                           source=str(data), title=title or f"Kinetic analysis of {data.name}", command=command)

@@ -27,6 +27,7 @@ from .citation import AUTHOR, DOI, citation
 from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
 from .formatting import format_se, format_value, model_label, pretty_unit
 from .io import SYNONYMS, normalise_columns, read_data
+from .methods import methods_text
 from .models import MODEL_FAMILIES, MODELS
 from .plotting import plot_fit
 
@@ -65,6 +66,19 @@ CI_HELP = {
     "profile": "Profile likelihood: more accurate with few points; can be asymmetric or open-ended (∞). "
                "Recommended for publication.",
     "bootstrap": "Bootstrap: refits many simulated data sets. Slower; reproducible with a fixed seed.",
+}
+
+# Fill-in files offered for download: (file name, contents).
+CSV_TEMPLATES = {
+    "Enzyme kinetics": ("kinetiq_template_kinetics.csv",
+                        "substrate (uM),rate_1 (nmol/min),rate_2 (nmol/min),rate_3 (nmol/min)\n"
+                        + "".join(f"{s},,,\n" for s in (0.5, 1, 2, 5, 10, 20, 50, 100))),
+    "Enzyme inhibition": ("kinetiq_template_inhibition.csv",
+                          "substrate (uM),inhibitor (uM),rate_1 (nmol/min),rate_2 (nmol/min)\n"
+                          + "".join(f"{s},{i},,\n" for i in (0, 5, 20) for s in (1, 2, 5, 10, 20, 50))),
+    "Dose-response (IC50)": ("kinetiq_template_dose_response.csv",
+                             "concentration (uM),response_1 (% activity),response_2 (% activity)\n"
+                             + "".join(f"{c},,\n" for c in (0.001, 0.01, 0.1, 0.3, 1, 3, 10, 100))),
 }
 
 TEMPLATES = {
@@ -151,6 +165,8 @@ def data_input() -> pd.DataFrame | None:
 
     if mode == "Upload a file":
         upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xls"])
+        st.sidebar.caption("No file yet? Download a template under *How should my file look?* on the right, "
+                           "fill in your numbers in Excel and save it as CSV.")
         if upload is None:
             return None
         sheet = None
@@ -193,6 +209,12 @@ def check_columns(df: pd.DataFrame) -> str | None:
     has_kinetics = {"substrate", "rate"} <= set(df.columns)
     has_dose = {"dose", "response"} <= set(df.columns)
     if has_kinetics or has_dose:
+        response = df["rate" if has_kinetics else "response"]
+        measured = int(pd.to_numeric(response, errors="coerce").notna().sum())
+        if measured < 3:
+            return ("The file has the right columns but only "
+                    f"{measured} measured value{'s' if measured != 1 else ''}. Type your measurements into the "
+                    "empty rate or response columns (in Excel), save the file, and upload it again.")
         return None
     names = "; ".join(f"**{k}**: " + ", ".join(f"`{a}`" for a in v[:4]) for k, v in SYNONYMS.items())
     return ("kinetiq could not find the columns it needs. Name them for example `substrate (uM)` and "
@@ -299,8 +321,12 @@ def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
-def build_downloads(results, comparison, units, source: str, command: str) -> dict[str, bytes]:
-    """Report, tables and figures as bytes, written by the same code as the command-line tool."""
+def build_downloads(results, comparison, units, source: str, command: str, seed=None) -> dict[str, bytes]:
+    """Report, tables, figures and methods text as bytes, made by the same code as the command line.
+
+    Each figure is written for the screen (``<model>.png``) and for publication
+    (``figures/<model>.pdf`` and ``.svg`` as vector graphics, ``_600dpi.png``).
+    """
     from .report import write_report
 
     files: dict[str, bytes] = {}
@@ -308,9 +334,14 @@ def build_downloads(results, comparison, units, source: str, command: str) -> di
         out = Path(tmp)
         tables = []
         for res in results:
-            fig = plot_fit(res, out / f"{res.model.name}.png", units=units)
+            name = res.model.name
+            fig = plot_fit(res, out / f"{name}.png", units=units)
+            files[f"{name}.png"] = (out / f"{name}.png").read_bytes()
+            for suffix, kwargs in ((".pdf", {}), (".svg", {}), ("_600dpi.png", {"dpi": 600})):
+                target = out / f"{name}{suffix}"
+                fig.savefig(target, bbox_inches="tight", facecolor="white", **kwargs)
+                files[f"figures/{name}{suffix}"] = target.read_bytes()
             plt.close(fig)
-            files[f"{res.model.name}.png"] = (out / f"{res.model.name}.png").read_bytes()
             table = res.to_frame()
             table.insert(0, "model", res.model.name)
             tables.append(table)
@@ -320,6 +351,7 @@ def build_downloads(results, comparison, units, source: str, command: str) -> di
         report = write_report(results, out / "report.html", comparison=comparison, units=units,
                               source=source, title=f"Kinetic analysis of {source}", command=command)
         files["report.html"] = report.read_bytes()
+    files["methods.txt"] = (methods_text(results, comparison, units, seed=seed) + "\n").encode()
     return files
 
 
@@ -360,7 +392,18 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                 if not res.warnings:
                     st.caption("No warnings: nothing unusual was detected in this fit.")
             with right:
-                st.image(files[f"{res.model.name}.png"], width="stretch")
+                name = res.model.name
+                st.image(files[f"{name}.png"], width="stretch")
+                b1, b2, b3 = st.columns(3)
+                b1.download_button("PNG, 600 dpi", files[f"figures/{name}_600dpi.png"], f"{name}_600dpi.png",
+                                   "image/png", width="stretch", key=f"png_{name}",
+                                   help="High-resolution image for Word, PowerPoint or a poster.")
+                b2.download_button("PDF (vector)", files[f"figures/{name}.pdf"], f"{name}.pdf", "application/pdf",
+                                   width="stretch", key=f"pdf_{name}",
+                                   help="Sharp at any size; preferred by most journals.")
+                b3.download_button("SVG (vector)", files[f"figures/{name}.svg"], f"{name}.svg", "image/svg+xml",
+                                   width="stretch", key=f"svg_{name}",
+                                   help="Editable in Inkscape, Illustrator or PowerPoint.")
 
     section(4, "Download")
     c1, c2, c3 = st.columns(3)
@@ -375,7 +418,11 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
             zf.writestr(name, content)
     c3.download_button("Everything (ZIP)", buffer.getvalue(), "kinetiq_results.zip", "application/zip",
                        width="stretch",
-                       help="Report, tables and a figure for every model.")
+                       help="Report, tables, methods text and every figure (PNG, PDF, SVG).")
+    with st.expander("Methods paragraph for your report or thesis", expanded=True):
+        st.caption("Describes exactly what was done. Copy it with the button at the top right of the box, "
+                   "then check it and adapt it to your own style.")
+        st.code(files["methods.txt"].decode().strip(), language=None, wrap_lines=True)
     with st.expander("Repeat this analysis with the command-line tool"):
         st.code(command, language="bash")
         st.caption("Gives exactly the same numbers. Install with `pip install kinetiq`.")
@@ -409,7 +456,12 @@ def main():
                 "| substrate (uM) | rate (nmol/min) |\n|---|---|\n| 0.5 | 0.67 |\n| 1 | 1.38 |\n\n"
                 "Add an `inhibitor (uM)` column for inhibition experiments, or use `concentration` and "
                 "`response` for dose-response. Replicates can be extra rows, or extra columns named "
-                "`rate_1`, `rate_2`, …")
+                "`rate_1`, `rate_2`, …\n\n**Templates:** download one, open it in Excel, type your measured "
+                "values into the empty columns, change the units in brackets if needed, and save as CSV.")
+            cols = st.columns(len(CSV_TEMPLATES))
+            for col, (label, (filename, content)) in zip(cols, CSV_TEMPLATES.items(), strict=True):
+                col.download_button(label, content.encode(), filename, "text/csv", width="stretch",
+                                    key=f"template_{filename}")
         footer()
         return
 
@@ -433,7 +485,7 @@ def main():
             try:
                 results, comparison = run_analysis(df, cfg)
                 command = equivalent_command(source, cfg)
-                files = build_downloads(results, comparison, units, source, command)
+                files = build_downloads(results, comparison, units, source, command, seed=cfg["seed"])
             except Exception as exc:
                 st.session_state.pop("kinetiq_result", None)
                 st.error(f"The analysis failed: {exc}")

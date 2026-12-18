@@ -94,3 +94,28 @@ def test_equivalent_command():
     cfg = dict(models=["competitive"], weights="1/y2", ci="bootstrap", bootstrap=500, seed=3, confidence=0.95)
     assert equivalent_command("my data.csv", cfg) == (
         "kinetiq fit 'my data.csv' --model competitive --weights 1/y2 --ci bootstrap --bootstrap 500 --seed 3")
+
+
+def test_templates_and_empty_template_message():
+    import io
+
+    import pandas as pd
+
+    from kinetiq.app import CSV_TEMPLATES, check_columns
+    from kinetiq.io import normalise_columns
+
+    for filename, content in CSV_TEMPLATES.values():
+        empty = normalise_columns(pd.read_csv(io.StringIO(content)))
+        assert "only 0 measured values" in check_columns(empty), filename
+
+
+def test_publication_files_and_methods_text():
+    at = _app()
+    _radio(at, "Where is your data?").set_value("Try an example").run()
+    at.sidebar.selectbox[0].set_value(next(k for k in EXAMPLES if "Competitive" in k)).run()
+    at.sidebar.button[0].click().run()
+    labels = [b.label for b in at.get("download_button")]
+    for label in ("PNG, 600 dpi", "PDF (vector)", "SVG (vector)"):
+        assert label in labels
+    methods = next(c.value for c in at.code if "were analysed with kinetiq" in c.value)
+    assert "competitive inhibition model had the lowest AICc" in methods

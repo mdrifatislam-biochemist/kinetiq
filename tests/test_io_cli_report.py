@@ -112,3 +112,13 @@ def test_app_opens_browser_through_windows_under_wsl(monkeypatch):
     monkeypatch.setattr(cli, "_is_wsl", lambda: False)
     cli._open_browser_when_ready("http://localhost:8501")
     assert calls == [["explorer.exe", "http://localhost:8501"], ["webbrowser", "http://localhost:8501"]]
+
+
+def test_cli_writes_methods_paragraph(tmp_path):
+    out = tmp_path / "res"
+    result = CliRunner().invoke(main, ["fit", str(EXAMPLES / "michaelis_menten.csv"), "-m", "michaelis_menten",
+                                       "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    text = (out / "methods.txt").read_text(encoding="utf-8")
+    assert text.startswith("Initial-rate data (n = ")
+    assert "Michaelis–Menten model was fitted" in text and "Km = " in text
