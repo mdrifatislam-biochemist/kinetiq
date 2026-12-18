@@ -33,7 +33,7 @@ from .report import write_report
 def _auto_family(df: pd.DataFrame) -> str:
     if "dose" in df.columns and "response" in df.columns:
         return "dose-response"
-    if "inhibitor" in df.columns and (df["inhibitor"].fillna(0) > 0).any():
+    if "inhibitor" in df.columns and (pd.to_numeric(df["inhibitor"], errors="coerce").fillna(0) > 0).any():
         return "inhibition"
     return "kinetics"
 
@@ -151,7 +151,12 @@ def list_models():
 @click.option("--title", default=None, help="Title for the report.")
 def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, sheet, out, title):
     """Fit model(s) to DATA (CSV, TSV or Excel) and write tables, figures and an HTML report."""
-    df = read_data(data, sheet=sheet)
+    try:
+        df = read_data(data, sheet=sheet)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    for note in df.attrs.get("notes", []):
+        click.echo(f"Note: {note}")
     units = df.attrs.get("units", {})
 
     if not models:

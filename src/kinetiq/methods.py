@@ -8,6 +8,8 @@ check it and adapt it to their journal's style.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 
 from . import __version__
@@ -37,7 +39,7 @@ def _ci_phrase(res, seed=None) -> str:
     pct = f"{res.confidence:.0%}"
     method = res.ci_method
     if method.startswith("profile"):
-        return f"{pct} profile-likelihood confidence intervals"
+        return f"{pct} profile-likelihood confidence intervals (F distribution)"
     if method.startswith("bootstrap"):
         detail = method[method.find("(") + 1:method.rfind(")")] if "(" in method else ""
         seed_text = f", random seed {seed}" if seed is not None else ""
@@ -64,9 +66,22 @@ def _parameter_list(res, units: dict) -> str:
             lo, hi = _number(low, se), _number(high, se)
             sep = " to " if lo.startswith("−") or hi.startswith("−") else "–"
             parts.append(f"{p} = {_number(value, se)} ± {format_se(se)}{unit} ({lo}{sep}{hi})")
+        elif np.isfinite(low) or np.isfinite(high):
+            # No standard error, but the interval method may still bound it on one side.
+            lo, hi = _number(low, abs(value)), _number(high, abs(value))
+            parts.append(f"{p} = {format_value(value, None)}{unit} (not well determined by the data; "
+                         f"interval {lo} to {hi})")
         else:
             parts.append(f"{p} = {format_value(value, None)}{unit} (not determined by the data)")
     return "; ".join(parts)
+
+
+def _blanks_left_out(res) -> int:
+    for w in res.warnings:
+        m = re.match(r"(\d+) points? with \[S\] = 0 (was|were) left out", w)
+        if m:
+            return int(m.group(1))
+    return 0
 
 
 def methods_text(results, comparison=None, units: dict | None = None, seed: int | None = None) -> str:
@@ -74,30 +89,50 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
     units = units or {}
     best = results[0]
     kind = "Dose-response data" if best.model.kind == "dose-response" else "Initial-rate data"
+    blanks = _blanks_left_out(best)
+    n_text = f"n = {best.n + blanks}" if not blanks else (
+        f"n = {best.n + blanks}; {blanks} blank{'s' if blanks != 1 else ''} at zero substrate excluded "
+        f"from the weighted fit, leaving {best.n}")
     sentences = []
-    if comparison is not None and len(comparison) > 1:
-        names = _model_names(comparison["model"])
+    fitted, failed_note = comparison, []
+    if comparison is not None and "error" in comparison:
+        fitted = comparison[comparison["error"].isna()]
+        failed = comparison[comparison["error"].notna()]
+        if len(failed):
+            failed_note = [f"The {_model_names(failed['model'])} model{'s' if len(failed) > 1 else ''} "
+                           "could not be fitted to these data."]
+    if comparison is not None and len(fitted) > 1:
+        names = _model_names(fitted["model"])
         sentences.append(
-            f"{kind} (n = {best.n}) were analysed with kinetiq {__version__} (Islam, 2026; "
+            f"{kind} ({n_text}) were analysed with kinetiq {__version__} (Islam, 2026; "
             f"https://doi.org/{DOI}). The {names} models were each fitted to the untransformed data by "
             f"non-linear least squares (trust-region reflective algorithm, SciPy) {_WEIGHTING[best.weighting]}.")
-        top = comparison.iloc[0]
-        sentences.append(
-            "The models were compared with the corrected Akaike information criterion (AICc); the "
-            f"{_model_names([top['model']])} model had the lowest AICc (Akaike weight {top['akaike_weight']:.2f}).")
-        close = comparison[(comparison["delta_AICc"] > 0) & (comparison["delta_AICc"] < 2)]
-        if len(close):
-            sentences.append("The data could not clearly distinguish it from the "
-                             + _model_names(close["model"]) + " model (ΔAICc < 2).")
+        sentences += failed_note
+        top = fitted.iloc[0]
+        if np.isfinite(top["AICc"]):
+            sentences.append(
+                "The models were compared with the corrected Akaike information criterion (AICc); the "
+                f"{_model_names([top['model']])} model had the lowest AICc "
+                f"(Akaike weight {top['akaike_weight']:.2f}).")
+            close = fitted[(fitted["delta_AICc"] > 0) & (fitted["delta_AICc"] < 2)]
+            if len(close):
+                plural = "models" if len(close) > 1 else "model"
+                sentences.append("The data could not clearly distinguish it from the "
+                                 + _model_names(close["model"]) + f" {plural} (ΔAICc < 2).")
+        else:
+            sentences.append("There were too few data points for the corrected Akaike information criterion "
+                             "(AICc) to be calculated, so the models could not be ranked; the "
+                             f"{_model_names([best.model.name])} model is reported.")
     else:
         sentences.append(
-            f"{kind} (n = {best.n}) were analysed with kinetiq {__version__} (Islam, 2026; "
+            f"{kind} ({n_text}) were analysed with kinetiq {__version__} (Islam, 2026; "
             f"https://doi.org/{DOI}). The {_model_names([best.model.name])} model was fitted to the untransformed "
             f"data by non-linear least squares (trust-region reflective algorithm, SciPy) "
             f"{_WEIGHTING[best.weighting]}.")
-    if any("[S] = 0" in w and "left out" in w for w in best.warnings):
-        sentences.append("Blank measurements at zero substrate concentration were excluded from the weighted fit.")
+        sentences += failed_note
     sentences.append(
-        f"Parameters are reported as estimate ± standard error, with {_ci_phrase(best, seed)} in "
+        f"Parameters are reported as estimate ± asymptotic standard error, with {_ci_phrase(best, seed)} in "
         f"parentheses: {_parameter_list(best, units)}.")
+    if best.weighting in ("1/y", "1/y2") and not best.ci_method.startswith("asymptotic"):
+        sentences.append("For the confidence intervals the weights were held at their best-fit values.")
     return " ".join(sentences)

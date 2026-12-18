@@ -30,7 +30,8 @@
 {% if comparison is not none %}
 <h2>Model comparison</h2>
 <p>Models are ranked by the corrected Akaike Information Criterion (AICc; lower is better).
-The Akaike weight is the relative likelihood that each model is the best of those tested.
+The Akaike weight is each model's share of the evidence: how strongly the data support it relative to
+the other models tested (not proof that its mechanism is correct).
 A difference (ΔAICc) below about 2 means the data cannot clearly distinguish the models.
 "Parameters" counts the curve's parameters; AICc and BIC also count the residual variance,
 i.e. they use K = parameters + 1.</p>
@@ -40,8 +41,8 @@ i.e. they use K = parameters + 1.</p>
   <tr class="{{ 'best' if loop.first else '' }}">
     <td>{{ row.model }}</td>
     {% if row.error %}<td colspan="5">failed: {{ row.error }}</td>
-    {% else %}<td>{{ row.n_params }}</td><td>{{ '%.4f' % row.R2 }}</td><td>{{ '%.2f' % row.AICc }}</td>
-    <td>{{ '%.2f' % row.delta_AICc }}</td><td>{{ '%.3f' % row.akaike_weight }}</td>{% endif %}
+    {% else %}<td>{{ row.n_params }}</td><td>{{ row.R2|num('%.4f') }}</td><td>{{ row.AICc|num('%.2f') }}</td>
+    <td>{{ row.delta_AICc|num('%.2f') }}</td><td>{{ row.akaike_weight|num('%.3f') }}</td>{% endif %}
   </tr>
   {% endfor %}
 </table>
@@ -50,7 +51,7 @@ i.e. they use K = parameters + 1.</p>
 {% for r in results %}
 <h2>{{ r.label }} <span class="meta">({{ r.name }})</span></h2>
 <p>{{ r.description }}</p>
-<p class="meta">n = {{ r.n }} points · {{ r.k }} parameters · R² = {{ '%.4f' % r.r2 }} · AICc = {{ '%.2f' % r.aicc }} · weighting: {{ r.weighting }} · {{ r.ci_label }}: {{ r.ci_method }}</p>
+<p class="meta">n = {{ r.n }} points · {{ r.k }} parameters · R² = {{ r.r2|num('%.4f') }} · AICc = {{ r.aicc|num('%.2f') }} · weighting: {{ r.weighting }} · {{ r.ci_label }}: {{ r.ci_method }}</p>
 <table>
   <tr><th>Parameter</th><th>Estimate</th><th>Std. error</th><th>Rel. error</th><th>{{ r.ci_label }} low</th><th>{{ r.ci_label }} high</th></tr>
   {% for p in r.params %}

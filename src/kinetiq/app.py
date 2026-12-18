@@ -10,9 +10,10 @@ The app is a thin layer over the same functions as the command-line tool
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
-import shlex
+import re
 import tempfile
 import zipfile
 from pathlib import Path
@@ -55,10 +56,10 @@ FAMILY_LABELS = {
 }
 
 WEIGHTING_HELP = {
-    "none": "No weighting: every point counts equally. Use when the scatter is about the same at all rates.",
-    "1/y2": "Relative (1/Y²): the error is a constant percentage of the rate, e.g. ±5%. Common for "
-            "plate-reader data where scatter grows with the signal.",
-    "1/y": "1/Y: the variance grows in proportion to the rate (between the two other choices).",
+    "none": "No weighting: every point counts equally. Use when the scatter is about the same at all values.",
+    "1/y2": "Relative (1/Y²): the error is a constant percentage of the measured value (rate or response), "
+            "e.g. ±5%. Common for plate-reader data where scatter grows with the signal.",
+    "1/y": "1/Y: the variance grows in proportion to the measured value (between the two other choices).",
 }
 
 CI_HELP = {
@@ -142,7 +143,7 @@ def example_path(filename: str, folder: str) -> Path:
 def detect_family(df: pd.DataFrame) -> str:
     if "dose" in df.columns and "response" in df.columns:
         return "dose-response"
-    if "inhibitor" in df.columns and (df["inhibitor"].fillna(0) > 0).any():
+    if "inhibitor" in df.columns and (pd.to_numeric(df["inhibitor"], errors="coerce").fillna(0) > 0).any():
         return "inhibition"
     return "kinetics"
 
@@ -154,6 +155,9 @@ def _read_upload(upload, sheet) -> pd.DataFrame:
         path.write_bytes(upload.getvalue())
         df = read_data(path, sheet=sheet)
     df.attrs["source"] = upload.name
+    df.attrs["sha256"] = hashlib.sha256(upload.getvalue()).hexdigest()
+    if sheet is not None:
+        df.attrs["sheet"] = sheet
     return df
 
 
@@ -166,7 +170,7 @@ def data_input() -> pd.DataFrame | None:
     if mode == "Upload a file":
         upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xls"])
         st.sidebar.caption("No file yet? Download a template under *How should my file look?* on the right, "
-                           "fill in your numbers in Excel and save it as CSV.")
+                           "fill in your numbers in Excel and save it (as .xlsx or .csv).")
         if upload is None:
             return None
         sheet = None
@@ -200,7 +204,7 @@ def data_input() -> pd.DataFrame | None:
     rename = {c: f"{c} ({conc_unit if c in ('substrate', 'inhibitor', 'dose') else signal_unit})"
               for c in table.columns}
     df = normalise_columns(table.rename(columns=rename).astype(float))
-    df.attrs["source"] = "typed into the kinetiq app"
+    df.attrs["source"] = "your_data.csv"
     return df
 
 
@@ -261,12 +265,23 @@ def run_analysis(df: pd.DataFrame, cfg: dict):
         return [fit(df, cfg["models"][0], **kwargs)], None
     comparison, fitted = compare_models(df, cfg["models"], **kwargs)
     if not fitted:
-        raise RuntimeError("No model could be fitted:\n" + comparison.to_string(index=False))
+        errors = list(dict.fromkeys(comparison["error"]))
+        if len(errors) == 1:
+            raise RuntimeError(errors[0])
+        raise RuntimeError("No model could be fitted. " + " ".join(
+            f"{model_label(m)}: {e}" for m, e in zip(comparison["model"], comparison["error"], strict=True)))
     return [fitted[m] for m in comparison["model"] if m in fitted], comparison
 
 
-def equivalent_command(source: str, cfg: dict) -> str:
+def _quote(word: str) -> str:
+    """Quote for both Windows (cmd, PowerShell) and macOS/Linux shells."""
+    return word if re.fullmatch(r"[\w.,/:=+-]+", word) else '"' + word.replace('"', '') + '"'
+
+
+def equivalent_command(source: str, cfg: dict, sheet: str | None = None) -> str:
     parts = ["kinetiq", "fit", source]
+    if sheet is not None:
+        parts += ["--sheet", str(sheet)]
     if len(cfg["models"]) == 1:
         parts += ["--model", cfg["models"][0]]
     if cfg["weights"] != "none":
@@ -276,7 +291,7 @@ def equivalent_command(source: str, cfg: dict) -> str:
         parts += ["--bootstrap", str(cfg["bootstrap"]), "--seed", str(cfg["seed"])]
     if cfg["confidence"] != 0.95:
         parts += ["--confidence", str(cfg["confidence"])]
-    return " ".join(shlex.quote(p) for p in parts)
+    return " ".join(_quote(p) for p in parts)
 
 
 # ---------------------------------------------------------------------------
@@ -321,7 +336,8 @@ def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
-def build_downloads(results, comparison, units, source: str, command: str, seed=None) -> dict[str, bytes]:
+def build_downloads(results, comparison, units, source: str, command: str, seed=None,
+                    sha256: str | None = None) -> dict[str, bytes]:
     """Report, tables, figures and methods text as bytes, made by the same code as the command line.
 
     Each figure is written for the screen (``<model>.png``) and for publication
@@ -349,10 +365,15 @@ def build_downloads(results, comparison, units, source: str, command: str, seed=
         if comparison is not None:
             files["model_comparison.csv"] = comparison.to_csv(index=False).encode()
         report = write_report(results, out / "report.html", comparison=comparison, units=units,
-                              source=source, title=f"Kinetic analysis of {source}", command=command)
+                              source=source, title=f"Kinetic analysis of {source}", command=command,
+                              sha256=sha256)
         files["report.html"] = report.read_bytes()
     files["methods.txt"] = (methods_text(results, comparison, units, seed=seed) + "\n").encode()
     return files
+
+
+def _fmt(value: float, fmt: str) -> str:
+    return fmt.format(value) if np.isfinite(value) else "—"
 
 
 def show_results(results, comparison, units, files: dict[str, bytes], command: str):
@@ -360,20 +381,29 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
     top = results[0]
     if comparison is not None:
         best = comparison.iloc[0]
-        tiles([("Best model", model_label(best["model"])), ("Akaike weight", f"{best['akaike_weight']:.2f}"),
-               ("R²", f"{top.r_squared:.4f}"), ("Data points", str(top.n))])
-        st.caption("Best model = lowest AICc. The Akaike weight is the probability that it is the best of the "
-                   "models compared.")
+        weight = best["akaike_weight"]
+        tiles([("Best model", model_label(best["model"])),
+               ("Akaike weight", f"{weight:.2f}" if np.isfinite(weight) else "—"),
+               ("R²", _fmt(top.r_squared, "{:.4f}")), ("Data points", str(top.n))])
+        if np.isfinite(weight):
+            st.caption("Best model = lowest AICc. The Akaike weight is its share of the evidence among the models "
+                       "compared (0 to 1); it does not prove the mechanism.")
+        else:
+            st.warning("Too few data points to compare the models (AICc needs more points than parameters + 2). "
+                       "Measure at more concentrations.")
         close = comparison[(comparison["delta_AICc"] > 0) & (comparison["delta_AICc"] < 2)]
         if len(close):
             names = ", ".join(model_label(m) for m in close["model"])
+            what = {"inhibition": "inhibitor and substrate concentrations",
+                    "dose-response": "concentrations, especially near the IC50 and on both plateaus"}.get(
+                        top.model.kind, "substrate concentrations, especially above Km")
             st.info(f"The data cannot clearly distinguish it from: {names} (ΔAICc < 2). "
-                    "Consider measuring more inhibitor or substrate concentrations.")
+                    f"Measuring at more {what} would help.")
         with st.expander("Model comparison table", expanded=True):
             st.dataframe(comparison_table(comparison), hide_index=True, width="stretch")
             st.caption("Lower AICc is better. ΔAICc above ~10 means a model is clearly worse.")
     else:
-        tiles([("Model", model_label(top.model.name)), ("R²", f"{top.r_squared:.4f}"),
+        tiles([("Model", model_label(top.model.name)), ("R²", _fmt(top.r_squared, "{:.4f}")),
                ("Data points", str(top.n)), ("Warnings", str(len(top.warnings)))])
 
     section(None, "Fitted models")
@@ -385,7 +415,8 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                 name, _, equation = res.model.description.partition(": ")
                 st.markdown(f"**{name}** · `{equation or name}`")
                 st.dataframe(parameter_table(res, units), hide_index=True, width="stretch")
-                st.caption(f"n = {res.n} points · R² = {res.r_squared:.4f} · AICc = {res.aicc:.2f} · "
+                st.caption(f"n = {res.n} points · R² = {_fmt(res.r_squared, '{:.4f}')} · "
+                           f"AICc = {_fmt(res.aicc, '{:.2f}')} · "
                            f"intervals: {res.ci_method}")
                 for w in res.warnings:
                     st.warning(w)
@@ -425,7 +456,8 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
         st.code(files["methods.txt"].decode().strip(), language=None, wrap_lines=True)
     with st.expander("Repeat this analysis with the command-line tool"):
         st.code(command, language="bash")
-        st.caption("Gives exactly the same numbers. Install with `pip install kinetiq`.")
+        st.caption("Gives exactly the same numbers. Install with `pip install kinetiq`."
+                   + (" Save the typed data as your_data.csv first." if "your_data.csv" in command else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -457,7 +489,10 @@ def main():
                 "Add an `inhibitor (uM)` column for inhibition experiments, or use `concentration` and "
                 "`response` for dose-response. Replicates can be extra rows, or extra columns named "
                 "`rate_1`, `rate_2`, …\n\n**Templates:** download one, open it in Excel, type your measured "
-                "values into the empty columns, change the units in brackets if needed, and save as CSV.")
+                "values into the empty columns, change the units in brackets if needed, and save it.\n\n"
+                "**Good to know:** concentrations must be the concentrations themselves, not log10 values; "
+                "rates must be positive; decimal commas (0,5) and a title row above the column names are fine; "
+                "empty cells and text such as `nd` are left out.")
             cols = st.columns(len(CSV_TEMPLATES))
             for col, (label, (filename, content)) in zip(cols, CSV_TEMPLATES.items(), strict=True):
                 col.download_button(label, content.encode(), filename, "text/csv", width="stretch",
@@ -474,7 +509,11 @@ def main():
     family = detect_family(df)
     units = df.attrs.get("units", {})
     source = df.attrs.get("source", "data")
-    with st.expander(f"Data: {source} · {len(df)} rows · detected: {FAMILY_LABELS[family]}"):
+    for note in df.attrs.get("notes", []):
+        st.info(note)
+    response = "response" if family == "dose-response" else "rate"
+    measured = int(pd.to_numeric(df[response], errors="coerce").notna().sum())
+    with st.expander(f"Data: {source} · {measured} measurements · detected: {FAMILY_LABELS[family]}"):
         st.dataframe(df, width="stretch", height=240)
 
     cfg = settings(family)
@@ -484,8 +523,9 @@ def main():
         with st.spinner("Fitting… (bootstrap and profile intervals can take a little while)"):
             try:
                 results, comparison = run_analysis(df, cfg)
-                command = equivalent_command(source, cfg)
-                files = build_downloads(results, comparison, units, source, command, seed=cfg["seed"])
+                command = equivalent_command(source, cfg, df.attrs.get("sheet"))
+                files = build_downloads(results, comparison, units, source, command, seed=cfg["seed"],
+                                        sha256=df.attrs.get("sha256"))
             except Exception as exc:
                 st.session_state.pop("kinetiq_result", None)
                 st.error(f"The analysis failed: {exc}")

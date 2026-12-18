@@ -57,6 +57,15 @@ def _param_row(row, ci_cols) -> dict:
     }
 
 
+def _num(value, fmt: str = "%.4f") -> str:
+    """Format a number for the report; missing or infinite values become a dash or ∞."""
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return "—"
+    if isinstance(value, float) and np.isinf(value):
+        return "∞" if value > 0 else "−∞"
+    return fmt % value
+
+
 def _sha256(path) -> str | None:
     try:
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -66,7 +75,7 @@ def _sha256(path) -> str | None:
 
 def write_report(results: list[FitResult], path: str | Path, *, comparison=None, units=None,
                  source: str = "(in-memory data)", title: str = "Kinetic analysis",
-                 command: str = "") -> Path:
+                 command: str = "", sha256: str | None = None) -> Path:
     """Write an HTML report for one or more fits.
 
     Parameters
@@ -77,8 +86,11 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
         Output ``.html`` file.
     comparison
         Optional model-comparison table from :func:`kinetiq.compare_models`.
+    sha256
+        Checksum of the data file, when ``source`` is only a name (e.g. an upload).
     """
     env = Environment(loader=PackageLoader("kinetiq", "templates"), autoescape=select_autoescape(["html", "j2"]))
+    env.filters["num"] = _num
     template = env.get_template("report.html.j2")
 
     entries = []
@@ -106,7 +118,7 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
     html = template.render(
         title=title, version=__version__, scipy_version=scipy.__version__, citation=citation(),
         timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        source=source, sha256=_sha256(source), results=entries, comparison=comp_rows,
+        source=source, sha256=sha256 or _sha256(source), results=entries, comparison=comp_rows,
         command=command or "(Python API)",
     )
     path = Path(path)

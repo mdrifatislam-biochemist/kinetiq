@@ -93,7 +93,7 @@ def test_example_files_are_found():
 def test_equivalent_command():
     cfg = dict(models=["competitive"], weights="1/y2", ci="bootstrap", bootstrap=500, seed=3, confidence=0.95)
     assert equivalent_command("my data.csv", cfg) == (
-        "kinetiq fit 'my data.csv' --model competitive --weights 1/y2 --ci bootstrap --bootstrap 500 --seed 3")
+        'kinetiq fit "my data.csv" --model competitive --weights 1/y2 --ci bootstrap --bootstrap 500 --seed 3')
 
 
 def test_templates_and_empty_template_message():

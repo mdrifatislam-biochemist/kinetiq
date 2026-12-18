@@ -40,10 +40,19 @@ __all__ = ["FitResult", "fit", "compare_models", "as_data_dict", "WEIGHTINGS", "
 
 def as_data_dict(data) -> dict[str, np.ndarray]:
     """Convert a DataFrame (or dict of lists) into a dict of float arrays."""
+    from .io import to_number
+
+    def column(values) -> np.ndarray:
+        try:
+            return np.asarray(values, dtype=float)
+        except (TypeError, ValueError):  # text cells such as 'nd': left out of the fit
+            return np.array([np.nan if (x := to_number(v)) is None else x for v in values], dtype=float)
+
     if isinstance(data, pd.DataFrame):
-        numeric = data.select_dtypes(include="number")
-        return {c: numeric[c].to_numpy(dtype=float) for c in numeric.columns}
-    return {k: np.asarray(v, dtype=float) for k, v in data.items()}
+        return {c: column(data[c]) for c in data.columns
+                if pd.api.types.is_numeric_dtype(data[c]) or pd.api.types.is_object_dtype(data[c])
+                or pd.api.types.is_string_dtype(data[c])}
+    return {k: column(v) for k, v in data.items()}
 
 
 def _response_column(model: Model) -> str:
@@ -66,6 +75,29 @@ def _clean(data: dict, model: Model) -> dict:
     arrays = {c: np.asarray(data[c], float) for c in cols}
     keep = np.all([np.isfinite(a) for a in arrays.values()], axis=0)
     return {c: a[keep] for c, a in arrays.items()}
+
+
+def _check_values(data: dict, model: Model) -> None:
+    """Stop with a plain explanation when the numbers cannot be what the model needs."""
+    for column in model.variables:
+        values = data[column]
+        if np.any(values < 0):
+            if column == "dose":
+                hint = (" They look like log10 concentrations (e.g. -9 for 1 nM). kinetiq needs the "
+                        "concentrations themselves: in Excel, =10^A2 turns a log value into a concentration.")
+            else:
+                hint = " Check the file for typing errors or a column in the wrong place."
+            raise ValueError(f"The {column} column has negative values (lowest {np.min(values):g}); "
+                             f"concentrations cannot be negative.{hint}")
+        if column in ("substrate", "dose") and not np.any(values > 0):
+            raise ValueError(f"All {column} concentrations are 0. kinetiq needs measurements at "
+                             f"several {column} concentrations above zero.")
+    if model.kind in ("kinetics", "inhibition"):
+        rate = data[_response_column(model)]
+        if np.median(rate) < 0:
+            raise ValueError(
+                "Most rates are negative, e.g. because the absorbance decreases as NADH is used up. "
+                "Enter the rates as positive numbers (the size of the slope), then analyse again.")
 
 
 # ---------------------------------------------------------------------------
@@ -352,18 +384,21 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                 msgs.append(
                     f"The scatter of the data grows with the response (Spearman rho = {rho:.2f}, "
                     f"{_fmt_p(pval)}), so the points do not all have the same uncertainty. Consider "
-                    f"weighted fitting: --weights 1/y2 if the error is a constant percentage, "
-                    f"or --weights 1/y if it grows more slowly."
+                    f"weighted fitting (the Weighting setting in the app, --weights on the command line): "
+                    f"1/Y² if the error is a constant percentage, or 1/Y if it grows more slowly."
                 )
             else:
+                advice = ("try 1/Y² weighting" if weighting == "1/y" else
+                          "check for outliers, or whether another model describes the data better")
                 msgs.append(
                     f"Even with {weighting} weighting the scatter still grows with the response "
-                    f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); try a stronger weighting."
+                    f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); {advice}."
                 )
         plateau_at_zero = model.kind == "dose-response" and min(params["bottom"], params["top"]) <= 0
         if weighting in ("1/y", "1/y2") and plateau_at_zero:
+            low_name = "bottom" if params["bottom"] <= params["top"] else "top"
             msgs.append(
-                f"A plateau of the curve is at or below zero (bottom = {params['bottom']:.3g}), so "
+                f"A plateau of the curve is at or below zero ({low_name} = {params[low_name]:.3g}), so "
                 f"{weighting} weighting gives the points near zero almost unlimited weight and distorts "
                 "the fit. Relative weighting needs a response that stays positive: use no weighting "
                 "here, or check whether background subtraction pushed values below zero."
@@ -494,7 +529,10 @@ def fit(
     seed
         Random seed, making bootstrap results exactly reproducible.
     sigma
-        Optional known standard deviation of each point (alternative to ``weights``).
+        Optional standard deviation of each point, used as *relative* weights
+        (alternative to ``weights``): only the ratios between points matter, and
+        the overall scatter is estimated from the residuals, as in SciPy's
+        ``curve_fit(absolute_sigma=False)``.
     p0
         Optional starting values; otherwise these are guessed from the data.
 
@@ -517,6 +555,7 @@ def fit(
     raw = as_data_dict(data)
     _check_columns(raw, model)
     data = _clean(raw, model)
+    _check_values(data, model)
     dropped_blanks = 0
     if weights != "none" and "substrate" in model.variables:
         # A point at [S] = 0 has a predicted rate of exactly zero, so relative
@@ -587,6 +626,14 @@ def fit(
         ci_values = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high, strict=True)}
         n_ok = int(np.all(np.isfinite(samples), axis=1).sum())
         ci_method = f"bootstrap, expanded percentile ({n_ok}/{bootstrap} successful resamples)"
+        if n - k < 3:
+            extra_notes.append(
+                f"With {n} points for {k} parameters there are too few degrees of freedom for bootstrap "
+                "intervals: they reduce to the most extreme resamples. Profile intervals are more reliable here.")
+        if n_ok < 0.9 * bootstrap:
+            extra_notes.append(
+                f"Only {n_ok} of {bootstrap} bootstrap refits succeeded, so the bootstrap intervals may be "
+                "unreliable. Profile intervals are an alternative.")
     elif ci == "profile":
         ci_values = _profile_ci(model, data, popt, sigma, weighted_rss, stderr_arr, confidence)
         ci_method = "profile likelihood (F distribution)"
@@ -600,7 +647,8 @@ def fit(
                 extra_notes.append(
                     f"The asymptotic interval for {p} goes below zero, which is impossible for this "
                     "parameter: a symmetric interval cannot describe its uncertainty here. Use profile "
-                    "or bootstrap intervals instead (ci='profile', or --ci profile on the command line)."
+                    "or bootstrap intervals instead (the Confidence intervals setting in the app, "
+                    "--ci profile on the command line, or ci='profile' in Python)."
                 )
 
     # Parameters kept strictly positive have a tiny technical lower bound
@@ -789,12 +837,21 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
     :class:`FitResult` objects. Models that fail to fit are reported in the
     table with an error message instead of stopping the whole comparison.
 
-    The Akaike weight of a model can be read as the probability that it is the
-    best of the candidate models for these data.
+    The Akaike weight of a model is its share of the evidence among the
+    candidate models (the weights sum to 1); it ranks the models tested and
+    does not prove a mechanism. All models are fitted to the same points:
+    rows missing a value any of the models needs are left out of every fit.
     """
+    models = [get_model(name) if isinstance(name, str) else name for name in models]
+    # Every model must be fitted to exactly the same points, or AICc values are not comparable:
+    # keep only rows that have a value in every column any of the models uses.
+    data = as_data_dict(data)
+    needed = {c for m in models for c in (*m.variables, _response_column(m)) if c in data}
+    if needed:
+        keep = np.all([np.isfinite(np.asarray(data[c], float)) for c in needed], axis=0)
+        data = {c: np.asarray(a)[keep] for c, a in data.items()}
     results, rows = {}, []
-    for name in models:
-        model = get_model(name) if isinstance(name, str) else name
+    for model in models:
         try:
             res = fit(data, model, **fit_kwargs)
         except (RuntimeError, ValueError) as exc:
