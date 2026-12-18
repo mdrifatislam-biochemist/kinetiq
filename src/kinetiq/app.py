@@ -10,6 +10,7 @@ The app is a thin layer over the same functions as the command-line tool
 
 from __future__ import annotations
 
+import html
 import io
 import shlex
 import tempfile
@@ -75,6 +76,43 @@ TEMPLATES = {
 
 
 # ---------------------------------------------------------------------------
+# Look
+# ---------------------------------------------------------------------------
+
+def apply_style() -> None:
+    css = (Path(__file__).parent / "templates" / "app.css").read_text(encoding="utf-8")
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+
+def hero() -> None:
+    st.markdown(
+        '<div class="kq-hero"><div class="kq-logo">k</div><div>'
+        '<div class="kq-title">kinetiq</div>'
+        '<div class="kq-sub">Enzyme kinetics and dose-response fitting, with honest uncertainty</div>'
+        f'</div><div class="kq-pill">v{html.escape(__version__)}</div></div>',
+        unsafe_allow_html=True)
+
+
+def side_step(number: int, title: str) -> None:
+    st.sidebar.markdown(f'<div class="kq-side-step"><span class="kq-step">{number}</span>'
+                        f'<span class="kq-side-title">{html.escape(title)}</span></div>',
+                        unsafe_allow_html=True)
+
+
+def section(number: int | None, title: str) -> None:
+    badge = f'<span class="kq-step">{number}</span>' if number else ""
+    st.markdown(f'<div class="kq-section">{badge}<h3>{html.escape(title)}</h3></div>', unsafe_allow_html=True)
+
+
+def tiles(items: list[tuple[str, str]], best: bool = True) -> None:
+    cells = "".join(
+        f'<div class="kq-tile{" kq-best" if best and i == 0 else ""}"><div class="kq-label">{html.escape(label)}'
+        f'</div><div class="kq-value">{html.escape(value)}</div></div>'
+        for i, (label, value) in enumerate(items))
+    st.markdown(f'<div class="kq-tiles">{cells}</div>', unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
 # Data input
 # ---------------------------------------------------------------------------
 
@@ -107,7 +145,7 @@ def _read_upload(upload, sheet) -> pd.DataFrame:
 
 def data_input() -> pd.DataFrame | None:
     """Sidebar controls that produce a normalised data frame (or None)."""
-    st.sidebar.header("1 · Your data")
+    side_step(1, "Your data")
     mode = st.sidebar.radio("Where is your data?", ["Upload a file", "Try an example", "Type or paste it"],
                             label_visibility="collapsed", key="data_mode")
 
@@ -136,7 +174,7 @@ def data_input() -> pd.DataFrame | None:
     family = st.sidebar.selectbox("Experiment type", list(FAMILY_LABELS), format_func=FAMILY_LABELS.get)
     conc_unit = st.sidebar.text_input("Concentration unit", "uM")
     signal_unit = st.sidebar.text_input("Rate / response unit", "nmol/min" if family != "dose-response" else "%")
-    st.subheader("Type or paste your data")
+    section(None, "Type or paste your data")
     st.caption("One measurement per row; repeat a concentration for replicates. Paste from Excel with "
                "Ctrl+V into the first cell. Add rows at the bottom of the table.")
     table = st.data_editor(TEMPLATES[family], num_rows="dynamic", width="stretch", key=f"editor_{family}")
@@ -168,7 +206,7 @@ def check_columns(df: pd.DataFrame) -> str | None:
 # ---------------------------------------------------------------------------
 
 def settings(family: str) -> dict:
-    st.sidebar.header("2 · Analysis settings")
+    side_step(2, "Analysis settings")
     choices = (["compare"] if len(MODEL_FAMILIES[family]) > 1 else []) + MODEL_FAMILIES[family]
     model = st.sidebar.selectbox(
         "Model", choices,
@@ -286,24 +324,31 @@ def build_downloads(results, comparison, units, source: str, command: str) -> di
 
 
 def show_results(results, comparison, units, files: dict[str, bytes], command: str):
-    st.header("3 · Results")
+    section(3, "Results")
+    top = results[0]
     if comparison is not None:
         best = comparison.iloc[0]
-        st.success(f"**Best model: {model_label(best['model'])}** "
-                   f"(Akaike weight {best['akaike_weight']:.2f}: the probability that it is the best of "
-                   "the models compared).")
+        tiles([("Best model", model_label(best["model"])), ("Akaike weight", f"{best['akaike_weight']:.2f}"),
+               ("R²", f"{top.r_squared:.4f}"), ("Data points", str(top.n))])
+        st.caption("Best model = lowest AICc. The Akaike weight is the probability that it is the best of the "
+                   "models compared.")
         close = comparison[(comparison["delta_AICc"] > 0) & (comparison["delta_AICc"] < 2)]
         if len(close):
             names = ", ".join(model_label(m) for m in close["model"])
             st.info(f"The data cannot clearly distinguish it from: {names} (ΔAICc < 2). "
                     "Consider measuring more inhibitor or substrate concentrations.")
-        st.dataframe(comparison_table(comparison), hide_index=True, width="stretch")
-        st.caption("Lower AICc is better. ΔAICc above ~10 means a model is clearly worse.")
+        with st.expander("Model comparison table", expanded=True):
+            st.dataframe(comparison_table(comparison), hide_index=True, width="stretch")
+            st.caption("Lower AICc is better. ΔAICc above ~10 means a model is clearly worse.")
+    else:
+        tiles([("Model", model_label(top.model.name)), ("R²", f"{top.r_squared:.4f}"),
+               ("Data points", str(top.n)), ("Warnings", str(len(top.warnings)))])
 
+    section(None, "Fitted models")
     tabs = st.tabs([model_label(r.model.name) for r in results])
     for tab, res in zip(tabs, results, strict=True):
         with tab:
-            left, right = st.columns([1, 1])
+            left, right = st.columns([1, 1], gap="large")
             with left:
                 name, _, equation = res.model.description.partition(": ")
                 st.markdown(f"**{name}** · `{equation or name}`")
@@ -317,16 +362,19 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
             with right:
                 st.image(files[f"{res.model.name}.png"], width="stretch")
 
-    st.subheader("Download")
+    section(4, "Download")
     c1, c2, c3 = st.columns(3)
     c1.download_button("Full report (HTML)", files["report.html"], "report.html", "text/html", type="primary",
+                       width="stretch",
                        help="Open in a browser; print to PDF if needed. Contains everything above.")
-    c2.download_button("Parameters (CSV)", files["parameters.csv"], "parameters.csv", "text/csv")
+    c2.download_button("Parameters (CSV)", files["parameters.csv"], "parameters.csv", "text/csv",
+                       width="stretch")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, content in files.items():
             zf.writestr(name, content)
     c3.download_button("Everything (ZIP)", buffer.getvalue(), "kinetiq_results.zip", "application/zip",
+                       width="stretch",
                        help="Report, tables and a figure for every model.")
     with st.expander("Repeat this analysis with the command-line tool"):
         st.code(command, language="bash")
@@ -339,9 +387,8 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
 
 def main():
     st.set_page_config(page_title="kinetiq", page_icon="🧪", layout="wide")
-    st.title("kinetiq")
-    st.markdown("**Enzyme kinetics and dose-response fitting, with honest uncertainty.** "
-                "Load your data on the left, choose the settings, and press *Analyse*.")
+    apply_style()
+    hero()
 
     try:
         df = data_input()
@@ -354,7 +401,8 @@ def main():
             st.info("Fill in the measured values (every row needs all its numbers); rows with empty "
                     "cells are ignored.")
         else:
-            st.info("⬅️ Start by uploading a file, choosing an example, or typing your data.")
+            st.info("⬅️ Start in the panel on the left: upload a file, choose an example, or type your data. "
+                    "Then pick the settings and press **Analyse**.")
         with st.expander("How should my file look?"):
             st.markdown(
                 "One measurement per row, with a header row. Units go in brackets.\n\n"
@@ -404,10 +452,13 @@ def main():
 
 
 def footer():
-    st.divider()
-    st.caption(f"kinetiq {__version__} · by {AUTHOR} · [source code]({REPO}) · "
-               f"[report a problem]({REPO}/issues/new/choose) · DOI [{DOI}](https://doi.org/{DOI})")
-    st.caption("If you use kinetiq in your research, please cite: " + citation())
+    st.markdown(
+        f'<div class="kq-footer">kinetiq {html.escape(__version__)} · by {html.escape(AUTHOR)} · '
+        f'<a href="{REPO}" target="_blank">source code</a> · '
+        f'<a href="{REPO}/issues/new/choose" target="_blank">report a problem</a> · '
+        f'DOI <a href="https://doi.org/{DOI}" target="_blank">{DOI}</a><br>'
+        f'If you use kinetiq in your research, please cite: {html.escape(citation())}</div>',
+        unsafe_allow_html=True)
 
 
 if __name__ == "__main__":

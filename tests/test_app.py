@@ -17,6 +17,10 @@ def _app():
     return AppTest.from_file(SCRIPT, default_timeout=120).run()
 
 
+def _markdown(at):
+    return " ".join(m.value for m in at.markdown)
+
+
 def _radio(at, label):
     return next(r for r in at.sidebar.radio if r.label == label)
 
@@ -24,7 +28,7 @@ def _radio(at, label):
 def test_start_page_explains_what_to_do():
     at = _app()
     assert not at.exception
-    assert "Start by uploading" in at.info[0].value
+    assert "upload a file, choose an example" in at.info[0].value
 
 
 @pytest.mark.parametrize("example", list(EXAMPLES))
@@ -45,7 +49,7 @@ def test_adh_example_matches_validation():
     at.sidebar.selectbox[0].set_value(next(k for k in EXAMPLES if "ADH" in k)).run()
     _radio(at, "Confidence intervals").set_value("profile").run()
     at.sidebar.button[0].click().run()
-    assert "Best model: Competitive inhibition" in at.success[0].value
+    assert "Best model</div><div class=\"kq-value\">Competitive inhibition" in _markdown(at)
     table = next(d.value for d in at.dataframe if "Parameter" in d.value.columns)
     ki = table[table["Parameter"] == "Ki"].iloc[0]
     assert ki["Estimate"] == "0.598"
@@ -66,7 +70,7 @@ def test_typed_data_runs_and_changed_settings_ask_for_rerun():
     at.session_state["editor_kinetics"] = edits
     at.sidebar.button[0].click().run()
     assert not at.exception and not at.error
-    assert "Michaelis" in at.success[0].value
+    assert "Best model</div><div class=\"kq-value\">Michaelis" in _markdown(at)
     at.session_state["editor_kinetics"] = edits
     _radio(at, "Weighting").set_value("1/y2").run()
     assert any("settings changed" in i.value for i in at.info)

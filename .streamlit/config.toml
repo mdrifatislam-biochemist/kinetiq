@@ -1,7 +1,7 @@
 # Streamlit settings for the hosted kinetiq app (kinetiq app sets the same ones locally).
 [theme]
 base = "light"
-primaryColor = "#257de0"
+primaryColor = "#2563eb"
 
 [client]
 toolbarMode = "minimal"

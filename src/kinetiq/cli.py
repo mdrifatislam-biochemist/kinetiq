@@ -82,7 +82,7 @@ def app_command(port, no_browser):
     # browser itself, which also works under WSL, where Streamlit's attempt fails.
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
            "--server.headless", "true", "--browser.gatherUsageStats", "false",
-           "--client.toolbarMode", "minimal", "--theme.base", "light", "--theme.primaryColor", "#257de0"]
+           "--client.toolbarMode", "minimal", "--theme.base", "light", "--theme.primaryColor", "#2563eb"]
     if not no_browser:
         threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
     raise SystemExit(subprocess.call(cmd))
