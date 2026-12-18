@@ -29,6 +29,30 @@ and the project uses [Semantic Versioning](https://semver.org/).
   first-run e-mail question; `--no-browser` turns the browser opening off.
 
 ### Fixed
+- **Results no longer depend on the units.** With concentrations in mol/L (e.g. 1e-9 M) or rates in M/s
+  the optimiser stopped short of the best fit (IC50 0.892 instead of 0.944 nM in one test). Data are now
+  rescaled internally before fitting and the results converted back; M, nM and µM give the same answer.
+- Files from real labs are read correctly: decimal commas, a title row above the column names, text or
+  empty cells (`nd`, `<0.1`, ` `; left out and listed), `control`/empty in the inhibitor column (= 0),
+  empty unit brackets, and old `.xls` files. Duplicate columns, or replicates plus an average column,
+  give a clear message instead of a crash.
+- Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
+  negative rates; all compared models are fitted to the same points.
+- The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).
+- Methods paragraph: leaves out models that failed to fit, says when AICc could not rank the models,
+  gives n before and after excluding blanks, keeps one-sided intervals, and states that "±" is the
+  asymptotic standard error, that profile intervals use the F distribution, and that weights were held
+  fixed for the intervals.
+- Reports made in the app now include the SHA-256 checksum of the uploaded file.
+- Bootstrap warns when there are too few degrees of freedom or many refits failed.
+- Warnings name the app's settings instead of only command-line flags; the Akaike weight is described
+  as a share of evidence; the command shown in the app includes the Excel sheet and Windows-safe quotes.
+- Windows program: opens a "Starting…" window at once; only one copy at a time; works behind campus
+  proxies; fits small screens; never leaves hidden processes in browser mode; better logs; the
+  installer closes a running kinetiq before updating. Docs: requirements, offline use, updating,
+  antivirus, the "Unknown publisher" SmartScreen text, and log-folder instructions.
+
+These were found by an external QA review of the Windows installer and app (December 2026).
 - Bootstrap with relative weighting could take minutes when single refits failed to converge; a refit
   now gives up after 400 evaluations and is counted as failed, as before.
 - New warning when a dose-response plateau is at or below zero under 1/Y or 1/Y² weighting (the

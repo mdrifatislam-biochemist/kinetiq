@@ -2,7 +2,10 @@
 
 kinetiq has a Windows installer for people who do not use Python. It installs a normal program with
 a Start-menu entry and (optionally) a desktop icon. The program opens kinetiq in its own window; the
-analysis runs on the computer itself, and nothing is uploaded anywhere.
+analysis runs on the computer itself, and nothing is uploaded anywhere. It works offline: no internet
+connection is needed after installing (only the links to the DOI and GitHub need one).
+
+**Requirements:** 64-bit Windows 10 or 11, about 400 MB of disk space. No administrator rights.
 
 ## For users
 
@@ -14,18 +17,26 @@ analysis runs on the computer itself, and nothing is uploaded anywhere.
 4. Upload your CSV or Excel file (or download a template from *How should my file look?*), press
    **Analyse**, and download the report, the 600-dpi/PDF/SVG figures and the Methods paragraph.
 
-Uninstall it like any other program (Settings → Apps → kinetiq).
+**Updating:** run the installer of the new version; there is no need to uninstall the old one first.
+If kinetiq is open, the installer asks you to close it. Uninstall it like any other program
+(Settings → Apps → kinetiq).
 
 ### "Windows protected your PC"
 
-Until the installer is code-signed and has been downloaded often enough, Windows SmartScreen may
-show a blue "Windows protected your PC" box. Click **More info**, check that the publisher or file
-name says *kinetiq*, then click **Run anyway**. The installer is built automatically and publicly from
+The installer is not yet code-signed, so Windows SmartScreen may show a blue "Windows protected your
+PC" box. Click **More info**: it shows the app name `kinetiq-<version>-windows-setup.exe` and
+**Publisher: Unknown publisher** (this is what every unsigned program shows). If the file name is right
+and you downloaded it from kinetiq's GitHub Releases page, click **Run anyway**. The installer is built automatically and publicly from
 this repository's source code by GitHub Actions (see `.github/workflows/windows.yml`); every build is
 tested before it is published.
 
+If your antivirus program blocks or quarantines kinetiq, that is usually because the program is new
+and unsigned. Check that you downloaded it from the Releases page, then allow it in the antivirus
+program (on a university computer, ask IT).
+
 If kinetiq does not start, please [open an issue](https://github.com/mdrifatislam-biochemist/kinetiq/issues)
-and attach the files in `%LOCALAPPDATA%\kinetiq\logs`.
+and attach the files in `%LOCALAPPDATA%\kinetiq\logs`. To open that folder: press **Windows key + R**,
+paste `%LOCALAPPDATA%\kinetiq\logs`, and press **Enter**.
 
 The window uses Microsoft Edge WebView2, which is part of Windows 10 and 11. If it is missing,
 kinetiq opens in your web browser instead.
@@ -42,7 +53,9 @@ kinetiq opens in your web browser instead.
 | `packaging/windows/make_icon.py` | Draws `kinetiq.ico` and `kinetiq.png`. |
 | `.github/workflows/windows.yml` | Builds on a Windows runner, runs the self-test on the built program, tests a silent install and uninstall, and attaches the installer to each GitHub release. |
 
-To build it yourself on Windows (Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
+To build it yourself on Windows (Python 3.12 and [Inno Setup 6](https://jrsoftware.org/isinfo.php)), from
+the repository's top folder. Install kinetiq normally, **not** in editable mode (`pip install -e`), or the
+example data are missing from the program (`build.py` checks this):
 
 ```bash
 pip install ".[desktop]" pyinstaller

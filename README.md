@@ -14,11 +14,13 @@ kinetiq fits Michaelis–Menten, cooperative, substrate-inhibition, enzyme-inhib
 (competitive, uncompetitive, non-competitive, mixed) and dose-response (IC50/EC50) models
 to your plate-reader or spectrophotometer data. In one command it gives you:
 
-- parameter estimates (Vmax, Km, Ki, IC50, …) with **bootstrap confidence intervals**,
+- parameter estimates (Vmax, Km, Ki, IC50, …) with standard errors and **confidence intervals**
+  (asymptotic, profile-likelihood or bootstrap),
 - **model comparison** (AICc and Akaike weights) to decide e.g. *competitive vs. mixed inhibition*,
 - **plain-language warnings** when a result should not be trusted (e.g. your substrate range does not reach Km),
 - publication-quality **figures with residual plots**, and
-- a single self-contained **HTML report** that records software versions and a checksum of your data file.
+- a single self-contained **HTML report** that records software versions and a checksum (SHA-256) of your
+  data file, and a ready-to-adapt **Methods paragraph**.
 
 ![Competitive inhibition fit produced by kinetiq](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/competitive_example.png)
 
@@ -35,7 +37,7 @@ IC50 can be repeated exactly by anyone, from the raw data file.
 
 Open the **[kinetiq Colab notebook](https://colab.research.google.com/github/mdrifatislam-biochemist/kinetiq/blob/main/notebooks/kinetiq_colab.ipynb)** in your browser, upload a CSV or Excel file and press ▶.
 It runs on Google Colab (free, needs a Google account), shows the results and lets you download the
-report. This is the easiest way to start if you do not write code.
+report. No installation, but it needs a Google account; on Windows the installer below is even simpler.
 
 ## Point-and-click app
 
@@ -43,12 +45,14 @@ kinetiq includes an app for people who prefer menus to commands: load a file (or
 the numbers in), choose the settings, press **Analyse**, and download the report, publication-quality
 figures (600-dpi PNG, PDF, SVG) and a ready-to-adapt Methods paragraph.
 
-**Windows, no Python needed:** download `kinetiq-<version>-windows-setup.exe` from the
-[Releases page](https://github.com/mdrifatislam-biochemist/kinetiq/releases), install it, and start
-kinetiq from the Start menu. See [docs/WINDOWS.md](docs/WINDOWS.md) (including what to do about the
-"Windows protected your PC" message).
+**Windows, no Python needed** (64-bit Windows 10 or 11): download `kinetiq-<version>-windows-setup.exe`
+from the [Releases page](https://github.com/mdrifatislam-biochemist/kinetiq/releases), install it, and start
+kinetiq from the Start menu. It works offline: nothing is uploaded, and no internet connection is needed
+after installing. See [docs/WINDOWS.md](docs/WINDOWS.md), including what to do about the
+"Windows protected your PC" message.
 
-**With Python (any system):**
+**With Python (any system):** run these in a terminal (on Windows: Command Prompt or PowerShell) after
+installing [Python](https://www.python.org/downloads/):
 
 ```bash
 pip install "kinetiq[app]"
@@ -98,6 +102,17 @@ conda activate kinetiq
    `concentration` and `response` columns for dose-response experiments.
    Replicates can be extra rows or extra columns (`rate_1`, `rate_2`, …).
 
+   Good to know:
+   - Concentrations must be the concentrations themselves (e.g. `1e-9` M or `1` nM), **not log10 values**;
+     any unit works, as long as it is the same throughout a column.
+   - Rates must be **positive**: for a decrease in absorbance (e.g. NADH consumption at 340 nm), enter the
+     size of the slope.
+   - Use `0` (or `control`) in the inhibitor column for measurements without inhibitor.
+   - Decimal commas (`0,5`), a title row above the column names, and empty cells or text such as `nd`
+     are handled; kinetiq lists anything it left out.
+   - For activation curves (EC50), the midpoint is still called `IC50` in the results, and `hill_slope`
+     is negative.
+
 2. Run:
 
    ```bash
@@ -113,6 +128,7 @@ conda activate kinetiq
    | `parameters.csv` | Estimates, standard errors and confidence intervals |
    | `model_comparison.csv` | AICc, ΔAICc and Akaike weights |
    | `<model>.png` | Figure for each model |
+   | `methods.txt` | Methods paragraph describing exactly what was done |
 
 3. To fit one specific model: `kinetiq fit mydata.csv --model competitive`.
    List all models with `kinetiq models`.
@@ -132,6 +148,9 @@ Try it on an example data set (download it, or use `examples/data/` in a cloned 
 curl -O https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/examples/data/competitive_inhibition.csv
 kinetiq fit competitive_inhibition.csv --bootstrap 1000 --seed 1
 ```
+
+On Windows, type `curl.exe` instead of `curl` (in PowerShell, `curl` means something else), or save the
+file from your browser.
 
 ## Quick start (Python)
 
