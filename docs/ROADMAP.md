@@ -7,7 +7,8 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
 > sustained development over months, real research use, tests, documentation and a clear
 > "statement of need". Read the [JOSS review criteria](https://joss.readthedocs.io/en/latest/review_criteria.html)
 > and [submission requirements](https://joss.readthedocs.io/en/latest/submitting.html) yourself,
-> including the current policy on using AI tools and how to disclose it.
+> including the current policy on using AI tools and how to disclose it (an "AI usage disclosure"
+> section is required in the paper).
 > JOSS also expects the submitting author to be a major contributor to the code, so
 > doing the phases below yourself really matters.
 
@@ -75,13 +76,26 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
 - [ ] Share with your lab, department, and online communities (Biostars, Reddit r/labrats, Bluesky/X);
       ask people to open issues. Evidence of real users strengthens the JOSS submission.
 
-## Phase 4 — Submit to JOSS (around months 4–6)
+## Phase 4 — Submit to JOSS (not before 15 June 2027)
 
-- [ ] Rewrite `paper/paper.md` in your own words (250–1000 word summary + statement of need; JOSS limit
-      is ~1750 words). Complete the state-of-the-field comparison with tools you have actually tried.
+JOSS's 2026 screening gates (all required, or the submission is desk-rejected; see
+[submitting](https://joss.readthedocs.io/en/latest/submitting.html)):
+- [ ] **More than six months of public history**: the repository became public on 15 Dec 2026,
+      so submit after 15 June 2027.
+- [ ] **Iterative development**: JOSS checks how commits are spread over time; a burst of work in a
+      few days or weeks counts against you. Keep improving kinetiq steadily, in small commits, every month.
+- [ ] **Evidence of research use**, at least by you: kinetiq used on real data in your own project,
+      thesis, poster or preprint, ideally also by someone else. Plans for future use do not count.
+- [ ] **Open-source practice**: releases, changelog, tests, CI, CONTRIBUTING (done); use issues
+      for your own to-do items too, so the history shows the work.
+
+- [ ] Write `paper/paper.md` in your own words: Summary, Statement of need, State of the field,
+      Software design, Research impact statement, AI usage disclosure (750–1750 words). Each section in
+      the file has questions to answer. Compare with tools you have actually tried.
 - [ ] Check the paper PDF builds (GitHub Actions → "Draft JOSS paper" → download artifact).
 - [ ] Make sure all JOSS checklist items pass: license, installation instructions, example usage,
       API documentation, automated tests, community guidelines.
+- [ ] Write a complete, honest AI usage disclosure (tools, versions, where used, how you verified it).
 - [ ] Make a tagged release (e.g. v1.0.0) and Zenodo DOI.
 - [ ] Submit at https://joss.theoj.org/papers/new and respond to reviewers on GitHub.
 
