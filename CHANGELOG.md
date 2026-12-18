@@ -6,6 +6,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Point-and-click app** (`kinetiq app`, after `pip install "kinetiq[app]"`): upload a file, pick an
+  example or type the data in; choose model, weighting and interval method from menus; see the model
+  comparison, parameter table, warnings and figures; download the report, tables or everything as a ZIP.
+  It calls the same functions as `kinetiq fit` and shows the equivalent command. Built with Streamlit;
+  `app/streamlit_app.py` lets it be hosted on Streamlit Community Cloud.
+- The example data sets (and the real yeast ADH data set) are now installed with the package.
+
+### Fixed
+- Bootstrap with relative weighting could take minutes when single refits failed to converge; a refit
+  now gives up after 400 evaluations and is counted as failed, as before.
+- New warning when a dose-response plateau is at or below zero under 1/Y or 1/Y² weighting (the
+  weighting then distorts the fit).
+
 ### Changed
 - README: removed the outdated "PyPI release is planned" note, shows how to download an example
   file after `pip install`, and mentions the blank-point rule and the ADH validation.

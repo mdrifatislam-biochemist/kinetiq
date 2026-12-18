@@ -17,6 +17,8 @@ kinetiq/                         ← the repository
 │   ├── plotting.py              ← making figures
 │   ├── report.py                ← building the HTML report
 │   ├── cli.py                   ← the `kinetiq` command you type in a terminal
+│   ├── app.py                   ← the point-and-click app (`kinetiq app`), built with Streamlit
+│   ├── _launcher/               ← tiny script `kinetiq app` hands to Streamlit
 │   └── templates/report.html.j2 ← HTML/CSS layout of the report
 ├── tests/                       ← automatic checks that the software gives correct answers
 ├── examples/
@@ -27,6 +29,7 @@ kinetiq/                         ← the repository
 │   ├── scripts/                 ← R scripts: export the data, make reference fits
 │   ├── results/                 ← comparison table and figure
 │   └── compare.py               ← fits everything with kinetiq and compares with R
+├── app/                         ← entry point for hosting the app online (Streamlit Community Cloud)
 ├── notebooks/                   ← Google Colab notebook: use kinetiq in the browser, no install
 ├── paper/                       ← draft JOSS paper (paper.md) and references (paper.bib)
 ├── docs/                        ← this guide, the roadmap, README images

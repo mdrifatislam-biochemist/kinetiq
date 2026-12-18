@@ -63,8 +63,9 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
 - [ ] Blank/background subtraction and outlier flagging.
 - [x] Weighted fitting option in the command-line tool (`--weights 1/y` or `1/y2`).
 - [ ] Global fitting of several data sets sharing parameters.
-- [ ] Simple web app (Streamlit) so colleagues can use kinetiq without installing Python.
-      (First step done: the Google Colab notebook, `notebooks/kinetiq_colab.ipynb`.)
+- [x] Simple web app (Streamlit): `kinetiq app`. Also the Google Colab notebook.
+- [ ] Put the app online (Streamlit Community Cloud) so people can use it without installing anything.
+- [ ] Ask 2–3 lab colleagues to try the app on their own data and write down what confused them.
 
 ## Phase 3 — Documentation and users (weeks 8–14, overlapping)
 

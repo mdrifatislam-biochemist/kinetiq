@@ -37,6 +37,21 @@ Open the **[kinetiq Colab notebook](https://colab.research.google.com/github/mdr
 It runs on Google Colab (free, needs a Google account), shows the results and lets you download the
 report. This is the easiest way to start if you do not write code.
 
+## Point-and-click app
+
+kinetiq includes an app for people who prefer menus to commands: load a file (or an example, or type
+the numbers in), choose the settings, press **Analyse**, and download the report.
+
+```bash
+pip install "kinetiq[app]"
+kinetiq app
+```
+
+The app opens in your web browser and runs on your own computer; your data stay on it.
+It uses exactly the same calculations as the command line.
+
+![The kinetiq app fitting published yeast alcohol dehydrogenase inhibition data](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/app.png)
+
 ## Installation
 
 kinetiq needs Python 3.10 or newer.
