@@ -21,9 +21,10 @@ Replicates can be separate rows, or separate columns named like ``rate_1``,
 ``rate_2`` (or ``rep1``, ``rep2``), which are converted to rows automatically.
 
 Files as they come out of a lab are accepted where the meaning is clear: a
-title above the header row, decimal commas (``0,5``), and empty or text cells
-(``nd``, ``n/a``), which are left out. Everything that was changed or left
-out is listed in ``df.attrs["notes"]``.
+title above the header row, decimal commas (``0,5``) or thousands separators
+(``1.000``, ``1,000``, ``1 000``; decided per column), merged cells, and empty
+or text cells (``nd``, ``n/a``), which are left out. Everything that was
+changed, guessed or left out is listed in ``df.attrs["notes"]``.
 """
 
 from __future__ import annotations
@@ -70,24 +71,42 @@ def _is_known(column) -> bool:
     return key in _LOOKUP or bool(_REPLICATE_RE.match(key))
 
 
+_PLAIN_RE = re.compile(r"^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$")
 _SIMPLE_RE = re.compile(r"^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d+)?$")
 _COMMA_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?([eE][-+]?\d+)?$")
 _DOT_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?([eE][-+]?\d+)?$")
+_SPACE_GROUPS_RE = re.compile(r"^[-+]?\d{1,3}([ \u00a0\u202f]\d{3})+([.,]\d+)?([eE][-+]?\d+)?$")
+_AMBIGUOUS_COMMA_RE = re.compile(r"^[-+]?[1-9]\d{0,2},\d{3}$")  # 1,000: a thousand, or one?
+_AMBIGUOUS_DOT_RE = re.compile(r"^[-+]?[1-9]\d{0,2}\.\d{3}$")  # 1.000: one, or a thousand?
+_ONE_COMMA_RE = re.compile(r"^[-+]?\d*,\d+([eE][-+]?\d+)?$")
+_ONE_DOT_RE = re.compile(r"^[-+]?\d*\.\d+([eE][-+]?\d+)?$")
+
+
+def _clean_text(value) -> str | None:
+    """The text of a cell with spaces between digit groups removed (1 000 -> 1000); None if a space is
+    anywhere else (e.g. '1 2', which is more likely a typo than twelve)."""
+    text = str(value).strip().replace("\u2212", "-")
+    if any(s in text for s in (" ", "\u00a0", "\u202f")):
+        if not _SPACE_GROUPS_RE.match(text):
+            return None
+        text = text.replace(" ", "").replace("\u00a0", "").replace("\u202f", "")
+    return text
 
 
 def to_number(value, decimal: str | None = None) -> float | None:
-    """A cell as a number, or None if it is not one.
+    """A cell as a finite number, or None if it is not one.
 
-    ``decimal`` is the file's decimal mark: ``"."`` (then ``1,000`` is a
-    thousand), ``","`` (then ``0,5`` is a half and ``1.000`` a thousand), or
-    None to decide per cell (``0,5`` -> 0.5, ``1,000`` -> 1000; a number with
-    both marks uses the last one as the decimal mark).
+    ``decimal`` is the decimal mark: ``"."`` (then ``1,000`` is a thousand), ``","`` (then ``0,5`` is a
+    half and ``1.000`` a thousand), or None to decide per cell (``0,5`` -> 0.5, ``1,000`` -> 1000; a
+    number with both marks uses the last one as the decimal mark). Spaces are accepted only between
+    groups of three digits (``1 000``). Text such as ``inf``, ``nan`` or ``1_2`` is not a number.
     """
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value) if value == value else None  # NaN -> None
-    text = str(value).strip().replace("\u2212", "-").replace(" ", "").replace("\u00a0", "")
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+        return number if np.isfinite(number) else None
+    text = _clean_text(value)
     if not text:
         return None
     if decimal == ".":
@@ -96,12 +115,16 @@ def to_number(value, decimal: str | None = None) -> float | None:
                 return None
             text = text.replace(",", "")
     elif decimal == ",":
-        if _DOT_GROUPS_RE.match(text):
+        if "." in text:
+            if not _DOT_GROUPS_RE.match(text):
+                return None
             text = text.replace(".", "")
         text = text.replace(",", ".")
     elif "," in text and "." in text:
-        mark = "," if text.rfind(",") > text.rfind(".") else "."
-        text = text.replace("." if mark == "," else ",", "").replace(",", ".")
+        if text.rfind(",") > text.rfind("."):
+            text = text.replace(".", "").replace(",", ".") if _DOT_GROUPS_RE.match(text) else ""
+        else:
+            text = text.replace(",", "") if _COMMA_GROUPS_RE.match(text) else ""
     elif _COMMA_GROUPS_RE.match(text):
         text = text.replace(",", "")
     elif _DOT_GROUPS_RE.match(text) and text.count(".") > 1:
@@ -110,34 +133,128 @@ def to_number(value, decimal: str | None = None) -> float | None:
         text = text.replace(",", ".")
     else:
         return None
-    try:
-        return float(text)
-    except ValueError:
+    if not _PLAIN_RE.match(text):
         return None
+    number = float(text)
+    return number if np.isfinite(number) else None
 
 
-def _coerce(df: pd.DataFrame, columns: list, decimal: str | None):
-    """Turn the given columns into numbers.
+def _evidence(cell) -> str | None:
+    """What a text cell says about the decimal mark: 'comma', 'dot', 'ambiguous comma', 'ambiguous dot'
+    or None (no mark, or not a number)."""
+    if not isinstance(cell, str):
+        return None
+    text = _clean_text(cell)
+    if not text:
+        return None
+    if "," in text and "." in text:
+        return "comma" if text.rfind(",") > text.rfind(".") else "dot"
+    if _AMBIGUOUS_COMMA_RE.match(text):
+        return "ambiguous comma"
+    if _AMBIGUOUS_DOT_RE.match(text):
+        return "ambiguous dot"
+    if _ONE_COMMA_RE.match(text):
+        return "comma"
+    if _ONE_DOT_RE.match(text):
+        return "dot"
+    if text.count(",") > 1 and _COMMA_GROUPS_RE.match(text):
+        return "dot"  # 1,000,000: commas group the thousands
+    if text.count(".") > 1 and _DOT_GROUPS_RE.match(text):
+        return "comma"  # 1.000.000
+    return None
 
-    Returns the table, the unreadable cells per column, and which separators were seen.
+
+def _kinds(cells) -> dict[str, str]:
+    """The kinds of decimal evidence in a column, each with its first example."""
+    kinds: dict[str, str] = {}
+    for cell in cells:
+        kind = _evidence(cell)
+        if kind and kind not in kinds:
+            kinds[kind] = str(cell).strip()
+    return kinds
+
+
+def _column_decimal(kinds: dict[str, str], file_mark: str | None,
+                    comma_thousands: bool) -> tuple[str | None, str | None]:
+    """The decimal mark of one column, and an ambiguous example if a guess had to be made.
+
+    A column is read with one decimal mark, decided by the cells that can only be read one way
+    (0,5 or 1.000,5 -> comma; 0.5 or 1,000.5 -> dot). If every number with a mark could be read
+    both ways (1,000 or 1.125), the column follows the decimal mark of the file's other columns;
+    with no other columns to go by, a dot is taken as the decimal mark, and a comma as a thousands
+    separator in comma-separated files and Excel sheets and as the decimal mark otherwise.
+    """
+    comma, dot = "comma" in kinds, "dot" in kinds
+    if comma and not dot:
+        return ",", None
+    if dot and not comma:
+        return ".", None
+    if comma and dot:
+        return None, None  # both kinds of cell: each is read on its own
+    if "ambiguous comma" in kinds and "ambiguous dot" in kinds:
+        return None, None
+    if "ambiguous comma" in kinds:
+        mark = file_mark or ("." if comma_thousands else ",")
+        return mark, kinds["ambiguous comma"]
+    if "ambiguous dot" in kinds:
+        return file_mark or ".", kinds["ambiguous dot"]
+    return ".", None
+
+
+def _ambiguous_note(column: str, example: str, decimal: str | None) -> str:
+    as_decimal = to_number(example, ",") if "," in example else to_number(example, ".")
+    as_thousand = to_number(example, ".") if "," in example else to_number(example, ",")
+    read = to_number(example, decimal)
+    other = as_thousand if read == as_decimal else as_decimal
+    return (f"Values like '{example}' in the '{column}' column could mean {_g(read)} or {_g(other)}; they were "
+            f"read as {_g(read)}. If that is wrong, write the numbers without a thousands separator "
+            "(e.g. 1000 or 1.5).")
+
+
+def _g(x) -> str:
+    return f"{x:.12g}"
+
+
+def _coerce(df: pd.DataFrame, columns: list, comma_thousands: bool = True):
+    """Turn the given columns into numbers, each column with its own decimal mark.
+
+    Returns the table, the unreadable cells per column, and notes on how the numbers were read.
     """
     skipped: dict = {}
-    seen = {"decimal comma": False, "thousands": False}
+    seen: dict[str, str] = {}
+    notes: list[str] = []
+    kinds = {col: _kinds(df[col]) for col in columns}
+    commas = any("comma" in k and "dot" not in k for k in kinds.values())
+    dots = any("dot" in k and "comma" not in k for k in kinds.values())
+    file_mark = "," if commas and not dots else "." if dots and not commas else None
     for col in columns:
+        decimal, example = _column_decimal(kinds[col], file_mark, comma_thousands)
+        name = _split_unit(col)[0]
+        if example is not None:
+            as_decimal = to_number(example, "," if "," in example else ".")
+            # Worth a note when a separator was taken as thousands, or when nothing in the file settles it.
+            if to_number(example, decimal) != as_decimal or (file_mark is None and not comma_thousands):
+                notes.append(_ambiguous_note(name, example, decimal))
         values = []
         for row, cell in zip(df.index, df[col], strict=True):
             number = to_number(cell, decimal)
             if number is None and not _blank(cell):
-                skipped.setdefault(col, []).append(f"row {row} '{_split_unit(col)[0]}': {str(cell).strip()!r}")
-            if number is not None and isinstance(cell, str) and ("," in cell or cell.count(".") > 1):
-                plain = to_number(cell.replace(",", ""), ".")
-                if plain is not None and plain == number:
-                    seen["thousands"] = True
-                else:
-                    seen["decimal comma"] = True
+                skipped.setdefault(col, []).append(f"row {row} '{name}': {str(cell).strip()!r}")
+            if number is not None and isinstance(cell, str):
+                text = _clean_text(cell) or ""
+                mark = decimal or ("," if text.rfind(",") > text.rfind(".") else ".")
+                separator = "." if mark == "," else ","
+                if mark == "," and "," in text:
+                    seen.setdefault("decimal comma", f"'{cell.strip()}' was read as {_g(number)}")
+                if separator in text or text != cell.strip().replace("\u2212", "-"):
+                    seen.setdefault("thousands", f"'{cell.strip()}' was read as {_g(number)}")
             values.append(np.nan if number is None else number)
         df[col] = np.asarray(values, float)
-    return df, skipped, seen
+    if "decimal comma" in seen:
+        notes.append(f"Numbers with a decimal comma were read as decimals (e.g. {seen['decimal comma']}).")
+    if "thousands" in seen:
+        notes.append(f"Thousands separators were removed (e.g. {seen['thousands']}).")
+    return df, skipped, notes
 
 
 def _skipped_note(cells: list[str]) -> str:
@@ -159,13 +276,19 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
     rename: dict[str, str] = {}
     replicate_cols: list[str] = []
     replicate_unit = None
+    replicate_units: dict[str, list[str]] = {}
     meaning: dict[str, list[str]] = {}
 
     for col in df.columns:
         name, unit = _split_unit(col)
         key = name.lower().replace(" ", "_")
         if key not in _LOOKUP and _REPLICATE_RE.match(key):
+            if any(_key(c) == key for c in replicate_cols):
+                raise ValueError(f"The column name '{name}' appears more than once (ignoring capitals and "
+                                 "units). Give each column its own name (e.g. rep1, rep2, rep3).")
             replicate_cols.append(col)
+            if unit:
+                replicate_units.setdefault(unit, []).append(str(col))
             replicate_unit = replicate_unit or unit
             continue
         canonical = _LOOKUP.get(key, key)
@@ -180,13 +303,15 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
                 f"The columns {' and '.join(repr(c) for c in cols)} both mean '{canonical}', so kinetiq cannot "
                 "tell which one to use. Delete or rename one of them (for example add 'notes' to its name).")
 
+    if len(replicate_units) > 1:
+        listed = "; ".join(f"{', '.join(cols)} in {unit}" for unit, cols in replicate_units.items())
+        raise ValueError(f"The replicate columns are in different units ({listed}). Convert them to the same "
+                         "units, so that they are measurements of the same thing.")
+
     df = df.rename(columns=rename)
     known = [c for c in df.columns if c in SYNONYMS]
-    df, skipped, seen = _coerce(df, known + replicate_cols, df.attrs.get("decimal"))
-    if seen["decimal comma"]:
-        notes.append("Numbers with a decimal comma (e.g. 0,5) were read as decimals (0.5).")
-    if seen["thousands"]:
-        notes.append("Thousands separators were removed (e.g. 1,000 was read as 1000).")
+    df, skipped, read_notes = _coerce(df, known + replicate_cols, df.attrs.get("comma_thousands", True))
+    notes.extend(read_notes)
 
     if replicate_cols:
         # Wide -> long: one row per replicate measurement.
@@ -232,7 +357,18 @@ HEADER_SEARCH_ROWS = 100
 
 
 def _known_count(row) -> int:
-    return sum(1 for c in row if not _blank(c) and _is_known(c))
+    """How many different kinetiq columns a row names (a title merged over two cells counts once)."""
+    keys = set()
+    for cell in row:
+        if not _blank(cell) and _is_known(cell):
+            key = _key(cell)
+            keys.add(_LOOKUP.get(key, key))
+    return len(keys)
+
+
+def _header_index(rows: list[list]) -> int:
+    counts = [_known_count(r) for r in rows[:HEADER_SEARCH_ROWS]]
+    return counts.index(max(counts)) if counts and max(counts) > 0 else 0
 
 
 def _rows_from_text(text: str, delimiter: str | None) -> list[list[str]]:
@@ -264,9 +400,17 @@ def _rows_from_text(text: str, delimiter: str | None) -> list[list[str]]:
 
 def _decode(raw: bytes) -> str:
     """Text of a file: UTF-8 (with or without BOM), UTF-16 (BOM or many zero bytes), else Windows-1252."""
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")) or (raw and raw.count(b"\x00") > len(raw) // 4):
+    encoding = None
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encoding = "utf-16"
+    elif raw and raw.count(b"\x00") > len(raw) // 4:
+        # No byte-order mark: in UTF-16 text the zero bytes of plain characters sit at even positions
+        # when the high byte comes first (big-endian) and at odd positions otherwise.
+        even = raw[0::2].count(b"\x00")
+        encoding = "utf-16-be" if even > raw[1::2].count(b"\x00") else "utf-16-le"
+    if encoding:
         try:
-            return raw.decode("utf-16")
+            return raw.decode(encoding)
         except UnicodeDecodeError:
             pass
     try:
@@ -275,57 +419,31 @@ def _decode(raw: bytes) -> str:
         return raw.decode("cp1252", errors="replace")
 
 
-_DOT_DECIMAL_RE = re.compile(r"^[-+]?\d*\.\d+([eE][-+]?\d+)?$")
-_COMMA_DECIMAL_RE = re.compile(r"^[-+]?\d*,\d+([eE][-+]?\d+)?$")
-
-
-def _decimal_mark(rows: list[list], delimiter_is_comma: bool) -> str | None:
-    """The decimal mark used in a text file: '.', ',' or None if it cannot be told."""
-    if delimiter_is_comma:
-        return "."  # a comma-separated file cannot use unquoted decimal commas; quoted 1,000 is a thousand
-    dots = commas = ambiguous = 0
-    for row in rows:
-        for cell in row:
-            text = str(cell).strip().replace(" ", "") if cell is not None else ""
-            if _DOT_DECIMAL_RE.match(text) and not _DOT_GROUPS_RE.match(text):
-                dots += 1
-            elif _COMMA_DECIMAL_RE.match(text):
-                if _COMMA_GROUPS_RE.match(text):
-                    ambiguous += 1  # 1,000: a thousand, or one?
-                else:
-                    commas += 1
-    if commas and not dots:
-        return ","
-    if dots and not commas:
-        return "."
-    if ambiguous and not dots:
-        return ","  # semicolon or tab files come from places where the comma is the decimal mark
-    return None
-
-
-def _table(rows: list[list], notes: list[str], merged_below: list[int] | None = None) -> pd.DataFrame:
+def _table(rows: list[list], notes: list[str], header: int | None = None) -> pd.DataFrame:
     """A table from raw rows, using the row with the most recognised column names as the header."""
     width = max((len(r) for r in rows), default=0)
     rows = [list(r) + [None] * (width - len(r)) for r in rows]
-    counts = [_known_count(r) for r in rows[:HEADER_SEARCH_ROWS]]
-    header = counts.index(max(counts)) if counts and max(counts) > 0 else 0
+    if header is None:
+        header = _header_index(rows)
     if header:
         notes.append(f"The column names were found in row {header + 1}; the row"
                      f"{'s' if header > 1 else ''} above {'were' if header > 1 else 'was'} skipped.")
-    if merged_below and any(r > header for r in merged_below):
-        notes.append("Merged cells were filled in with their value on every row they span.")
     above = rows[header - 1] if header else [None] * width
-    names, seen = [], set()
+    names, seen, seen_keys = [], set(), {}
     for j, cell in enumerate(rows[header] if rows else []):
         name = str(cell).strip() if not _blank(cell) else f"column {j + 1}"
         if _is_known(name) and _split_unit(name)[1] is None and not _blank(above[j]):
             unit = _split_unit(str(above[j]))[1]  # e.g. "Rate (nmol/min)" spanning rep1, rep2, rep3
             if unit and _key(str(above[j])) in _LOOKUP:
                 name = f"{name} ({unit})"
-        if name in seen:
-            if _is_known(name):
-                raise ValueError(f"The column name '{name}' appears more than once. Give each column its own "
-                                 "name (e.g. rep1, rep2, rep3).")
+        if _is_known(name):
+            if _key(name) in seen_keys:
+                first = seen_keys[_key(name)]
+                same = f"'{name}'" if first == name else f"'{first}' and '{name}'"
+                raise ValueError(f"The column name {same} appears more than once (ignoring capitals and units). "
+                                 "Give each column its own name (e.g. rep1, rep2, rep3).")
+            seen_keys[_key(name)] = name
+        elif name in seen:
             k = 2
             while f"{name} #{k}" in seen:
                 k += 1
@@ -339,25 +457,65 @@ def _table(rows: list[list], notes: list[str], merged_below: list[int] | None = 
     return df.loc[keep] if len(df) else df
 
 
-def _excel_rows(path: Path, sheet) -> tuple[list[list], list[int], list[str]]:
-    """Cell values of one sheet, with merged cells filled in; also the sheet names."""
+def _fill_merged(rows: list[list], ranges: list[tuple[int, int, int, int]], notes: list[str]) -> int:
+    """Fill merged cells in place and return the header row.
+
+    Above and in the header row a merged cell's value is copied to every cell it covers (a title such
+    as 'Rate (nmol/min)' over rep1, rep2, rep3). Below it, a value merged down several rows is copied
+    down its first column only: a value merged across columns is one measurement, not one per column.
+    """
+    def fill(grid, r0, c0, r1, c1):
+        value = grid[r0][c0]
+        for r in range(r0, min(r1, len(grid) - 1) + 1):
+            for c in range(c0, min(c1, len(grid[r]) - 1) + 1):
+                grid[r][c] = value
+
+    full = [list(r) for r in rows]
+    for r0, c0, r1, c1 in ranges:
+        fill(full, r0, c0, r1, c1)
+    header = _header_index(full)
+    down = across = False
+    for r0, c0, r1, c1 in ranges:
+        if r0 <= header:
+            fill(rows, r0, c0, r1, c1)
+        else:
+            fill(rows, r0, c0, r1, c0)
+            down = down or r1 > r0
+            across = across or c1 > c0
+    if down:
+        notes.append("Merged cells were filled in with their value on every row they span.")
+    if across:
+        notes.append("A value in a cell merged across several columns was used once, in the first of them.")
+    return header
+
+
+def _excel_rows(path: Path, sheet) -> tuple[list[list], list[tuple[int, int, int, int]], list[str], int]:
+    """Cell values of one sheet, its merged ranges (0-based, inclusive), the sheet names, and how many
+    formula cells have no saved result."""
     if path.suffix.lower() == ".xls":
         book = pd.ExcelFile(path)
         raw = pd.read_excel(book, sheet_name=0 if sheet is None else sheet, header=None, dtype=object)
-        return raw.where(raw.notna(), None).values.tolist(), [], book.sheet_names
+        return raw.where(raw.notna(), None).values.tolist(), [], book.sheet_names, 0
     import openpyxl
 
+    def pick(book):
+        return book.worksheets[sheet] if isinstance(sheet, int) else book[sheet] if sheet else book.worksheets[0]
+
     book = openpyxl.load_workbook(path, data_only=True)
-    ws = book.worksheets[sheet] if isinstance(sheet, int) else book[sheet] if sheet else book.worksheets[0]
+    ws = pick(book)
     rows = [list(r) for r in ws.iter_rows(values_only=True)]
-    merged = []
-    for rng in ws.merged_cells.ranges:
-        value = ws.cell(rng.min_row, rng.min_col).value
-        for r in range(rng.min_row - 1, min(rng.max_row, len(rows))):
-            for c in range(rng.min_col - 1, min(rng.max_col, len(rows[r]))):
-                rows[r][c] = value
-        merged.append(rng.min_row - 1)
-    return rows, merged, book.sheetnames
+    ranges = [(r.min_row - 1, r.min_col - 1, r.max_row - 1, r.max_col - 1) for r in ws.merged_cells.ranges]
+    uncached = 0
+    if any(v is None for r in rows for v in r):
+        # A formula's result is only in the file if a spreadsheet program saved it; files written by
+        # scripts often have the formulas alone, which read as empty cells.
+        formulas = pick(openpyxl.load_workbook(path, data_only=False))
+        for i, r in enumerate(formulas.iter_rows(values_only=True)):
+            for j, v in enumerate(r):
+                if isinstance(v, str) and v.startswith("=") and i < len(rows) and j < len(rows[i]) \
+                        and rows[i][j] is None:
+                    uncached += 1
+    return rows, ranges, book.sheetnames, uncached
 
 
 def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
@@ -375,16 +533,24 @@ def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
         raise FileNotFoundError(f"Data file not found: {path}")
     suffix = path.suffix.lower()
     notes: list[str] = []
-    decimal, merged, sheets = None, [], []
+    sheets: list[str] = []
+    header = None
     if suffix in {".xlsx", ".xlsm", ".xls"}:
-        rows, merged, sheets = _excel_rows(path, sheet)
+        rows, ranges, sheets, uncached = _excel_rows(path, sheet)
+        if uncached:
+            what = ("cells hold formulas whose results were" if uncached != 1
+                    else "cell holds a formula whose result was")
+            notes.append(f"{uncached} {what} not saved in the file (common in files made by a script), so "
+                         "kinetiq cannot see the values. Open the file in Excel or LibreOffice, save it, and "
+                         "load it again.")
+        header = _fill_merged(rows, ranges, notes) if ranges else None
+        comma_thousands = True
     else:
         text = _decode(path.read_bytes())
         delimiter = "\t" if suffix in {".tsv", ".tab"} else None
         rows = _rows_from_text(text, delimiter)
-        comma_separated = delimiter is None and len(rows) > 0 and _split_check(text, rows)
-        decimal = _decimal_mark(rows, comma_separated)
-    df = _table(rows, notes, merged)
+        comma_thousands = delimiter is None and len(rows) > 0 and _split_check(text, rows)
+    df = _table(rows, notes, header)
     if sheets and len(sheets) > 1 and not any(_is_known(c) for c in df.columns):
         current = sheets[0] if sheet is None else sheet
         others = ", ".join(s for s in sheets if s != current)
@@ -392,15 +558,16 @@ def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
                      f"{others}: choose one with --sheet NAME on the command line, or with the Sheet menu "
                      "in the app.")
     df.attrs["notes"] = notes
-    df.attrs["decimal"] = decimal
+    df.attrs["comma_thousands"] = comma_thousands
     df = normalise_columns(df)
     df.attrs["source"] = str(path)
     return df
 
 
 def _split_check(text: str, rows: list[list]) -> bool:
-    """True if the rows were split on commas (so a comma inside a number is a thousands separator)."""
-    header = max(range(min(len(rows), HEADER_SEARCH_ROWS)), key=lambda i: _known_count(rows[i]))
+    """True if the rows were split on commas (so a comma inside a number is more likely a thousands
+    separator than a decimal mark)."""
+    header = _header_index(rows)
     line = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")][header]
     return len(rows[header]) > 1 and line.count(",") >= len(rows[header]) - 1 and ";" not in line \
         and "\t" not in line

@@ -36,6 +36,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   empty cells (`nd`, `<0.1`, ` `; left out and listed), `control`/empty in the inhibitor column (= 0),
   empty unit brackets, and old `.xls` files. Duplicate columns, or replicates plus an average column,
   give a clear message instead of a crash.
+- Numbers in lab files are read more safely (third external review): each column gets its own decimal
+  mark, decided by the values that can only be read one way; a value that could mean either (`1.125` or
+  `1,000`) follows the other columns and is reported in a note whenever it is read as thousands.
+  European numbers stored as text in Excel, dot thousands in semicolon files and quoted decimal commas
+  in comma files are now read correctly. Spaces are accepted only between digit groups (`1 000`), so a
+  typo like `1 2` is left out and listed instead of read as 12; `inf`, `nan` and `1_2` are not numbers.
+- UTF-16 files without a byte-order mark (big- or little-endian); an Excel value merged across several
+  columns in the data is used once, not copied into each column; a title merged over the header no
+  longer hides the real header row; duplicate column names are caught regardless of capitals and units,
+  and replicate columns in different units give a clear message; Excel formulas without saved results
+  (files made by scripts) are explained, with the fix (open and save the file in Excel).
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).
