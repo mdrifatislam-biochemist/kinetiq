@@ -36,7 +36,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.4"]
+app = ["streamlit>=1.40"]
+dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.4", "streamlit>=1.40"]
 
 [project.scripts]
 kinetiq = "kinetiq.cli:main"
@@ -49,6 +50,14 @@ Validation = "https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/valid
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kinetiq"]
+
+# Example data sets used by the app's "Try an example" menu.
+[tool.hatch.build.targets.wheel.force-include]
+"examples/data/michaelis_menten.csv" = "kinetiq/example_data/michaelis_menten.csv"
+"examples/data/substrate_inhibition.csv" = "kinetiq/example_data/substrate_inhibition.csv"
+"examples/data/competitive_inhibition.csv" = "kinetiq/example_data/competitive_inhibition.csv"
+"examples/data/dose_response.csv" = "kinetiq/example_data/dose_response.csv"
+"validation/data/adh_wratten1963_fig3.csv" = "kinetiq/example_data/adh_wratten1963_fig3.csv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

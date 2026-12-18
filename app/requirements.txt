@@ -1,0 +1,2 @@
+# Used by Streamlit Community Cloud: installs kinetiq with the app from the main branch.
+kinetiq[app] @ git+https://github.com/mdrifatislam-biochemist/kinetiq.git

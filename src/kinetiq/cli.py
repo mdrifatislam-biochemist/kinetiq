@@ -1,4 +1,4 @@
-"""Command-line interface: ``kinetiq fit``, ``kinetiq models`` and ``kinetiq cite``.
+"""Command-line interface: ``kinetiq fit``, ``kinetiq app``, ``kinetiq models`` and ``kinetiq cite``.
 
 Examples
 --------
@@ -59,6 +59,26 @@ def cite(as_bibtex):
     click.echo(f"  {citation()}\n")
     click.echo("BibTeX (for LaTeX or reference managers):\n")
     click.echo(bibtex())
+
+
+@main.command("app")
+@click.option("--port", default=8501, show_default=True, help="Port for the local web server.")
+def app_command(port):
+    """Open the point-and-click kinetiq app in your web browser."""
+    try:
+        import streamlit  # noqa: F401
+    except ImportError as exc:
+        raise click.ClickException(
+            'The app needs Streamlit. Install it with:  pip install "kinetiq[app]"') from exc
+    import subprocess
+
+    script = Path(__file__).with_name("_launcher") / "kinetiq_app.py"
+    click.echo("Starting the kinetiq app. Your browser should open; if not, go to "
+               f"http://localhost:{port}\nPress Ctrl+C here to stop it.")
+    cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
+           "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal",
+           "--theme.base", "light", "--theme.primaryColor", "#257de0"]
+    raise SystemExit(subprocess.call(cmd))
 
 
 @main.command("models")

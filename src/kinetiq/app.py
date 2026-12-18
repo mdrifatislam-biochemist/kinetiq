@@ -1,0 +1,414 @@
+"""kinetiq web app: point-and-click enzyme kinetics in the browser.
+
+Start it with ``kinetiq app`` (needs ``pip install "kinetiq[app]"``), or online
+through Streamlit Community Cloud (see ``app/streamlit_app.py``).
+
+The app is a thin layer over the same functions as the command-line tool
+(:func:`kinetiq.read_data`, :func:`kinetiq.fit`, :func:`kinetiq.compare_models`,
+:func:`kinetiq.write_report`), so results are identical to ``kinetiq fit``.
+"""
+
+from __future__ import annotations
+
+import io
+import shlex
+import tempfile
+import zipfile
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from . import __version__
+from .citation import AUTHOR, DOI, citation
+from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
+from .formatting import format_se, format_value, model_label, pretty_unit
+from .io import SYNONYMS, normalise_columns, read_data
+from .models import MODEL_FAMILIES, MODELS
+from .plotting import plot_fit
+
+REPO = "https://github.com/mdrifatislam-biochemist/kinetiq"
+
+# label -> (file name, where it lives in the repository, short description)
+EXAMPLES = {
+    "Michaelis–Menten (simulated, triplicates)": (
+        "michaelis_menten.csv", "examples/data", "Simulated with Vmax = 12, Km = 8."),
+    "Substrate inhibition (simulated)": (
+        "substrate_inhibition.csv", "examples/data", "Simulated with Vmax = 50, Km = 15, Ksi = 250."),
+    "Competitive inhibition (simulated)": (
+        "competitive_inhibition.csv", "examples/data", "Simulated with Vmax = 100, Km = 10, Ki = 8."),
+    "Dose-response / IC50 (simulated)": (
+        "dose_response.csv", "examples/data", "Simulated with IC50 = 0.4, Hill slope = 1.2."),
+    "Yeast ADH, NAD⁺ vs NADH (real, Wratten & Cleland 1963)": (
+        "adh_wratten1963_fig3.csv", "validation/data",
+        "Real published data: NADH inhibits competitively against NAD⁺ (published Ki = 0.61 mM)."),
+}
+
+FAMILY_LABELS = {
+    "kinetics": "Enzyme kinetics (rate vs substrate)",
+    "inhibition": "Enzyme inhibition (rate vs substrate, at several inhibitor concentrations)",
+    "dose-response": "Dose-response (response vs concentration, IC50 / EC50)",
+}
+
+WEIGHTING_HELP = {
+    "none": "No weighting: every point counts equally. Use when the scatter is about the same at all rates.",
+    "1/y2": "Relative (1/Y²): the error is a constant percentage of the rate, e.g. ±5%. Common for "
+            "plate-reader data where scatter grows with the signal.",
+    "1/y": "1/Y: the variance grows in proportion to the rate (between the two other choices).",
+}
+
+CI_HELP = {
+    "asymptotic": "Asymptotic: fast, estimate ± t × standard error. Fine for well-determined parameters.",
+    "profile": "Profile likelihood: more accurate with few points; can be asymmetric or open-ended (∞). "
+               "Recommended for publication.",
+    "bootstrap": "Bootstrap: refits many simulated data sets. Slower; reproducible with a fixed seed.",
+}
+
+TEMPLATES = {
+    "kinetics": pd.DataFrame({"substrate": [0.5, 1, 2, 5, 10, 20, 50], "rate": [np.nan] * 7}),
+    "inhibition": pd.DataFrame({"substrate": [1, 2, 5, 10, 20] * 2, "inhibitor": [0] * 5 + [5] * 5,
+                                "rate": [np.nan] * 10}),
+    "dose-response": pd.DataFrame({"dose": [0.001, 0.01, 0.1, 1, 10, 100], "response": [np.nan] * 6}),
+}
+
+
+# ---------------------------------------------------------------------------
+# Data input
+# ---------------------------------------------------------------------------
+
+def example_path(filename: str, folder: str) -> Path:
+    """Find a bundled example file (installed package first, then a source checkout)."""
+    here = Path(__file__).resolve().parent
+    for candidate in (here / "example_data" / filename, here.parents[1] / folder / filename):
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(filename)
+
+
+def detect_family(df: pd.DataFrame) -> str:
+    if "dose" in df.columns and "response" in df.columns:
+        return "dose-response"
+    if "inhibitor" in df.columns and (df["inhibitor"].fillna(0) > 0).any():
+        return "inhibition"
+    return "kinetics"
+
+
+def _read_upload(upload, sheet) -> pd.DataFrame:
+    suffix = Path(upload.name).suffix.lower() or ".csv"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / f"data{suffix}"
+        path.write_bytes(upload.getvalue())
+        df = read_data(path, sheet=sheet)
+    df.attrs["source"] = upload.name
+    return df
+
+
+def data_input() -> pd.DataFrame | None:
+    """Sidebar controls that produce a normalised data frame (or None)."""
+    st.sidebar.header("1 · Your data")
+    mode = st.sidebar.radio("Where is your data?", ["Upload a file", "Try an example", "Type or paste it"],
+                            label_visibility="collapsed", key="data_mode")
+
+    if mode == "Upload a file":
+        upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xls"])
+        if upload is None:
+            return None
+        sheet = None
+        if Path(upload.name).suffix.lower() in {".xlsx", ".xls"}:
+            sheets = pd.ExcelFile(io.BytesIO(upload.getvalue())).sheet_names
+            if len(sheets) > 1:
+                sheet = st.sidebar.selectbox("Sheet", sheets)
+        return _read_upload(upload, sheet)
+
+    if mode == "Try an example":
+        label = st.sidebar.selectbox("Example data set", list(EXAMPLES))
+        filename, folder, note = EXAMPLES[label]
+        st.sidebar.caption(note)
+        path = example_path(filename, folder)
+        df = read_data(path)
+        df.attrs["source"] = filename
+        st.sidebar.download_button("Download this file", path.read_bytes(), file_name=filename,
+                                   help="See how a kinetiq data file is laid out.")
+        return df
+
+    family = st.sidebar.selectbox("Experiment type", list(FAMILY_LABELS), format_func=FAMILY_LABELS.get)
+    conc_unit = st.sidebar.text_input("Concentration unit", "uM")
+    signal_unit = st.sidebar.text_input("Rate / response unit", "nmol/min" if family != "dose-response" else "%")
+    st.subheader("Type or paste your data")
+    st.caption("One measurement per row; repeat a concentration for replicates. Paste from Excel with "
+               "Ctrl+V into the first cell. Add rows at the bottom of the table.")
+    table = st.data_editor(TEMPLATES[family], num_rows="dynamic", width="stretch", key=f"editor_{family}")
+    table = table.dropna(how="any")
+    if len(table) == 0:
+        return None
+    rename = {c: f"{c} ({conc_unit if c in ('substrate', 'inhibitor', 'dose') else signal_unit})"
+              for c in table.columns}
+    df = normalise_columns(table.rename(columns=rename).astype(float))
+    df.attrs["source"] = "typed into the kinetiq app"
+    return df
+
+
+def check_columns(df: pd.DataFrame) -> str | None:
+    """Return a plain-language problem description, or None if the columns are usable."""
+    has_kinetics = {"substrate", "rate"} <= set(df.columns)
+    has_dose = {"dose", "response"} <= set(df.columns)
+    if has_kinetics or has_dose:
+        return None
+    names = "; ".join(f"**{k}**: " + ", ".join(f"`{a}`" for a in v[:4]) for k, v in SYNONYMS.items())
+    return ("kinetiq could not find the columns it needs. Name them for example `substrate (uM)` and "
+            "`rate (nmol/min)` (add `inhibitor (uM)` for inhibition), or `concentration` and `response` "
+            f"for dose-response. Recognised names — {names}. Columns found: "
+            + ", ".join(f"`{c}`" for c in df.columns))
+
+
+# ---------------------------------------------------------------------------
+# Settings and analysis
+# ---------------------------------------------------------------------------
+
+def settings(family: str) -> dict:
+    st.sidebar.header("2 · Analysis settings")
+    choices = (["compare"] if len(MODEL_FAMILIES[family]) > 1 else []) + MODEL_FAMILIES[family]
+    model = st.sidebar.selectbox(
+        "Model", choices,
+        format_func=lambda m: f"Compare all {family} models (recommended)" if m == "compare" else model_label(m),
+        help="Comparing lets kinetiq choose the model that the data support best (by AICc).")
+    if model != "compare":
+        st.sidebar.caption(f"`{MODELS[model].description.partition(': ')[2]}`")
+
+    weights = st.sidebar.radio("Weighting", list(WEIGHTINGS), format_func=lambda w: {
+        "none": "None (equal weights)", "1/y2": "Relative, 1/Y²", "1/y": "1/Y"}[w])
+    st.sidebar.caption(WEIGHTING_HELP[weights])
+
+    ci = st.sidebar.radio("Confidence intervals", list(CI_METHODS), format_func=str.capitalize)
+    st.sidebar.caption(CI_HELP[ci])
+    bootstrap, seed = 0, None
+    if ci == "bootstrap":
+        bootstrap = st.sidebar.select_slider("Resamples", [200, 500, 1000, 2000, 5000], value=1000)
+        seed = int(st.sidebar.number_input("Random seed", min_value=0, value=1, step=1,
+                                           help="The same seed gives exactly the same intervals."))
+    confidence = st.sidebar.select_slider("Confidence level", [0.90, 0.95, 0.99], value=0.95,
+                                          format_func=lambda c: f"{c:.0%}")
+    models = MODEL_FAMILIES[family] if model == "compare" else [model]
+    return dict(models=models, weights=weights, ci=ci, bootstrap=bootstrap, seed=seed, confidence=confidence)
+
+
+def run_analysis(df: pd.DataFrame, cfg: dict):
+    kwargs = dict(weights=cfg["weights"], ci=cfg["ci"], bootstrap=cfg["bootstrap"], seed=cfg["seed"],
+                  confidence=cfg["confidence"])
+    if len(cfg["models"]) == 1:
+        return [fit(df, cfg["models"][0], **kwargs)], None
+    comparison, fitted = compare_models(df, cfg["models"], **kwargs)
+    if not fitted:
+        raise RuntimeError("No model could be fitted:\n" + comparison.to_string(index=False))
+    return [fitted[m] for m in comparison["model"] if m in fitted], comparison
+
+
+def equivalent_command(source: str, cfg: dict) -> str:
+    parts = ["kinetiq", "fit", source]
+    if len(cfg["models"]) == 1:
+        parts += ["--model", cfg["models"][0]]
+    if cfg["weights"] != "none":
+        parts += ["--weights", cfg["weights"]]
+    parts += ["--ci", cfg["ci"]]
+    if cfg["ci"] == "bootstrap":
+        parts += ["--bootstrap", str(cfg["bootstrap"]), "--seed", str(cfg["seed"])]
+    if cfg["confidence"] != 0.95:
+        parts += ["--confidence", str(cfg["confidence"])]
+    return " ".join(shlex.quote(p) for p in parts)
+
+
+# ---------------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------------
+
+def _ci_text(value: float, se: float) -> str:
+    if np.isnan(value):
+        return "—"
+    if np.isinf(value):
+        return "∞" if value > 0 else "−∞"
+    return format_value(value, se)
+
+
+def parameter_table(res, units: dict) -> pd.DataFrame:
+    rows = []
+    for p, value in res.params.items():
+        se = res.stderr[p]
+        low, high = res.ci[p]
+        column = res.model.units_like.get(p)
+        unit = pretty_unit(units.get(column, "")) if column else ""
+        rows.append({
+            "Parameter": p,
+            "Estimate": format_value(value, se),
+            "Std. error": format_se(se) if np.isfinite(se) else "not determined",
+            f"{res.confidence:.0%} CI": f"{_ci_text(low, se)} – {_ci_text(high, se)}",
+            "Unit": unit,
+        })
+    return pd.DataFrame(rows)
+
+
+def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
+    table = pd.DataFrame({
+        "Model": comparison["model"].map(model_label),
+        "Parameters": comparison["n_params"],
+        "R²": comparison["R2"].map(lambda v: f"{v:.4f}" if np.isfinite(v) else "—"),
+        "AICc": comparison["AICc"].map(lambda v: f"{v:.2f}" if np.isfinite(v) else "—"),
+        "ΔAICc": comparison["delta_AICc"].map(lambda v: f"{v:.2f}" if np.isfinite(v) else "—"),
+        "Akaike weight": comparison["akaike_weight"].map(lambda v: f"{v:.3f}" if np.isfinite(v) else "—"),
+        "Warnings": comparison["n_warnings"],
+    })
+    return table
+
+
+def build_downloads(results, comparison, units, source: str, command: str) -> dict[str, bytes]:
+    """Report, tables and figures as bytes, written by the same code as the command-line tool."""
+    from .report import write_report
+
+    files: dict[str, bytes] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        tables = []
+        for res in results:
+            fig = plot_fit(res, out / f"{res.model.name}.png", units=units)
+            plt.close(fig)
+            files[f"{res.model.name}.png"] = (out / f"{res.model.name}.png").read_bytes()
+            table = res.to_frame()
+            table.insert(0, "model", res.model.name)
+            tables.append(table)
+        files["parameters.csv"] = pd.concat(tables).to_csv(index=False).encode()
+        if comparison is not None:
+            files["model_comparison.csv"] = comparison.to_csv(index=False).encode()
+        report = write_report(results, out / "report.html", comparison=comparison, units=units,
+                              source=source, title=f"Kinetic analysis of {source}", command=command)
+        files["report.html"] = report.read_bytes()
+    return files
+
+
+def show_results(results, comparison, units, files: dict[str, bytes], command: str):
+    st.header("3 · Results")
+    if comparison is not None:
+        best = comparison.iloc[0]
+        st.success(f"**Best model: {model_label(best['model'])}** "
+                   f"(Akaike weight {best['akaike_weight']:.2f}: the probability that it is the best of "
+                   "the models compared).")
+        close = comparison[(comparison["delta_AICc"] > 0) & (comparison["delta_AICc"] < 2)]
+        if len(close):
+            names = ", ".join(model_label(m) for m in close["model"])
+            st.info(f"The data cannot clearly distinguish it from: {names} (ΔAICc < 2). "
+                    "Consider measuring more inhibitor or substrate concentrations.")
+        st.dataframe(comparison_table(comparison), hide_index=True, width="stretch")
+        st.caption("Lower AICc is better. ΔAICc above ~10 means a model is clearly worse.")
+
+    tabs = st.tabs([model_label(r.model.name) for r in results])
+    for tab, res in zip(tabs, results, strict=True):
+        with tab:
+            left, right = st.columns([1, 1])
+            with left:
+                name, _, equation = res.model.description.partition(": ")
+                st.markdown(f"**{name}** · `{equation or name}`")
+                st.dataframe(parameter_table(res, units), hide_index=True, width="stretch")
+                st.caption(f"n = {res.n} points · R² = {res.r_squared:.4f} · AICc = {res.aicc:.2f} · "
+                           f"intervals: {res.ci_method}")
+                for w in res.warnings:
+                    st.warning(w)
+                if not res.warnings:
+                    st.caption("No warnings: nothing unusual was detected in this fit.")
+            with right:
+                st.image(files[f"{res.model.name}.png"], width="stretch")
+
+    st.subheader("Download")
+    c1, c2, c3 = st.columns(3)
+    c1.download_button("Full report (HTML)", files["report.html"], "report.html", "text/html", type="primary",
+                       help="Open in a browser; print to PDF if needed. Contains everything above.")
+    c2.download_button("Parameters (CSV)", files["parameters.csv"], "parameters.csv", "text/csv")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, content in files.items():
+            zf.writestr(name, content)
+    c3.download_button("Everything (ZIP)", buffer.getvalue(), "kinetiq_results.zip", "application/zip",
+                       help="Report, tables and a figure for every model.")
+    with st.expander("Repeat this analysis with the command-line tool"):
+        st.code(command, language="bash")
+        st.caption("Gives exactly the same numbers. Install with `pip install kinetiq`.")
+
+
+# ---------------------------------------------------------------------------
+# Page
+# ---------------------------------------------------------------------------
+
+def main():
+    st.set_page_config(page_title="kinetiq", page_icon="🧪", layout="wide")
+    st.title("kinetiq")
+    st.markdown("**Enzyme kinetics and dose-response fitting, with honest uncertainty.** "
+                "Load your data on the left, choose the settings, and press *Analyse*.")
+
+    try:
+        df = data_input()
+    except Exception as exc:  # show any reading problem in plain words, not a traceback
+        st.error(f"Could not read the data: {exc}")
+        df = None
+
+    if df is None:
+        if st.session_state.get("data_mode") == "Type or paste it":
+            st.info("Fill in the measured values (every row needs all its numbers); rows with empty "
+                    "cells are ignored.")
+        else:
+            st.info("⬅️ Start by uploading a file, choosing an example, or typing your data.")
+        with st.expander("How should my file look?"):
+            st.markdown(
+                "One measurement per row, with a header row. Units go in brackets.\n\n"
+                "| substrate (uM) | rate (nmol/min) |\n|---|---|\n| 0.5 | 0.67 |\n| 1 | 1.38 |\n\n"
+                "Add an `inhibitor (uM)` column for inhibition experiments, or use `concentration` and "
+                "`response` for dose-response. Replicates can be extra rows, or extra columns named "
+                "`rate_1`, `rate_2`, …")
+        footer()
+        return
+
+    problem = check_columns(df)
+    if problem:
+        st.error(problem)
+        footer()
+        return
+
+    family = detect_family(df)
+    units = df.attrs.get("units", {})
+    source = df.attrs.get("source", "data")
+    with st.expander(f"Data: {source} · {len(df)} rows · detected: {FAMILY_LABELS[family]}"):
+        st.dataframe(df, width="stretch", height=240)
+
+    cfg = settings(family)
+    signature = (source, pd.util.hash_pandas_object(df, index=False).sum(), repr(sorted(cfg.items())))
+
+    if st.sidebar.button("Analyse", type="primary", width="stretch"):
+        with st.spinner("Fitting… (bootstrap and profile intervals can take a little while)"):
+            try:
+                results, comparison = run_analysis(df, cfg)
+                command = equivalent_command(source, cfg)
+                files = build_downloads(results, comparison, units, source, command)
+            except Exception as exc:
+                st.session_state.pop("kinetiq_result", None)
+                st.error(f"The analysis failed: {exc}")
+            else:
+                st.session_state["kinetiq_result"] = (signature, results, comparison, files, command)
+
+    stored = st.session_state.get("kinetiq_result")
+    if stored is None:
+        st.info("Choose the settings on the left and press **Analyse**.")
+    elif stored[0] != signature:
+        st.info("The data or settings changed. Press **Analyse** to update the results.")
+    else:
+        _, results, comparison, files, command = stored
+        show_results(results, comparison, units, files, command)
+    footer()
+
+
+def footer():
+    st.divider()
+    st.caption(f"kinetiq {__version__} · by {AUTHOR} · [source code]({REPO}) · "
+               f"[report a problem]({REPO}/issues/new/choose) · DOI [{DOI}](https://doi.org/{DOI})")
+    st.caption("If you use kinetiq in your research, please cite: " + citation())
+
+
+if __name__ == "__main__":
+    main()
