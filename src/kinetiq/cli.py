@@ -19,6 +19,7 @@ from pathlib import Path
 
 import click
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from . import __version__
@@ -196,7 +197,12 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
 
     if comparison is not None:
         best = comparison.iloc[0]
-        click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.2f})", bold=True)
+        if np.isfinite(best["akaike_weight"]):
+            click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.2f})",
+                        bold=True)
+        else:
+            click.secho(f"\nToo few data points to rank the models by AICc (it needs more points than "
+                        f"parameters + 2); showing {best['model']}. Measure at more concentrations.", bold=True)
 
     from .methods import methods_text
 

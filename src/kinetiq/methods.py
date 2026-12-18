@@ -14,7 +14,7 @@ import numpy as np
 
 from . import __version__
 from .citation import DOI
-from .formatting import format_se, format_value, model_label, pretty_unit
+from .formatting import format_se, format_value, model_label, percent, pretty_unit
 
 _WEIGHTING = {
     "none": "with equal weights",
@@ -36,7 +36,7 @@ def _model_names(names) -> str:
 
 
 def _ci_phrase(res, seed=None) -> str:
-    pct = f"{res.confidence:.0%}"
+    pct = f"{percent(res.confidence)}%"
     method = res.ci_method
     if method.startswith("profile"):
         return f"{pct} profile-likelihood confidence intervals (F distribution)"
@@ -109,20 +109,27 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
             f"non-linear least squares (trust-region reflective algorithm, SciPy) {_WEIGHTING[best.weighting]}.")
         sentences += failed_note
         top = fitted.iloc[0]
-        if np.isfinite(top["AICc"]):
+        ranked = fitted[np.isfinite(fitted["akaike_weight"])] if "akaike_weight" in fitted else fitted.iloc[:0]
+        unranked = fitted[~fitted.index.isin(ranked.index)]
+        if len(ranked) >= 2:
             sentences.append(
                 "The models were compared with the corrected Akaike information criterion (AICc); the "
                 f"{_model_names([top['model']])} model had the lowest AICc "
                 f"(Akaike weight {top['akaike_weight']:.2f}).")
-            close = fitted[(fitted["delta_AICc"] > 0) & (fitted["delta_AICc"] < 2)]
+            close = ranked.iloc[1:][ranked.iloc[1:]["delta_AICc"] < 2]
             if len(close):
                 plural = "models" if len(close) > 1 else "model"
+                tie = " (equal AICc)" if (close["delta_AICc"] == 0).all() else " (ΔAICc < 2)"
                 sentences.append("The data could not clearly distinguish it from the "
-                                 + _model_names(close["model"]) + f" {plural} (ΔAICc < 2).")
+                                 + _model_names(close["model"]) + f" {plural}{tie}.")
+            if len(unranked):
+                sentences.append(f"The {_model_names(unranked['model'])} model{'s' if len(unranked) > 1 else ''} "
+                                 "had too few data points for AICc to be calculated and "
+                                 f"{'were' if len(unranked) > 1 else 'was'} not included in the comparison.")
         else:
             sentences.append("There were too few data points for the corrected Akaike information criterion "
-                             "(AICc) to be calculated, so the models could not be ranked; the "
-                             f"{_model_names([best.model.name])} model is reported.")
+                             "(AICc) to be calculated for more than one model, so the models could not be "
+                             f"ranked; the {_model_names([best.model.name])} model is reported.")
     else:
         sentences.append(
             f"{kind} ({n_text}) were analysed with kinetiq {__version__} (Islam, 2026; "
@@ -130,9 +137,13 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
             f"data by non-linear least squares (trust-region reflective algorithm, SciPy) "
             f"{_WEIGHTING[best.weighting]}.")
         sentences += failed_note
-    sentences.append(
-        f"Parameters are reported as estimate ± asymptotic standard error, with {_ci_phrase(best, seed)} in "
-        f"parentheses: {_parameter_list(best, units)}.")
-    if best.weighting in ("1/y", "1/y2") and not best.ci_method.startswith("asymptotic"):
-        sentences.append("For the confidence intervals the weights were held at their best-fit values.")
+    if any(np.isfinite(se) for se in best.stderr.values()):
+        sentences.append(
+            f"Parameters are reported as estimate ± asymptotic standard error, with {_ci_phrase(best, seed)} in "
+            f"parentheses: {_parameter_list(best, units)}.")
+    else:
+        sentences.append(f"None of the parameters could be determined from these data: {_parameter_list(best, units)}.")
+    if best.weighting in ("1/y", "1/y2"):
+        sentences.append("Standard errors and confidence intervals were computed with the weights held at their "
+                         "best-fit values.")
     return " ".join(sentences)

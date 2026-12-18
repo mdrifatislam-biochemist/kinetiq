@@ -101,7 +101,9 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
             ax.plot(x[mask], y[mask], "o", color=color, markersize=6, markeredgecolor="white", markeredgewidth=1)
             axr.plot(x[mask], residuals[mask], "o", color=color, markersize=5,
                      markeredgecolor="white", markeredgewidth=0.8)
-        leg = ax.legend(title=_label("inhibitor", units), frameon=False, fontsize=9, title_fontsize=9)
+        # Outside the plot, on the right: never on top of the curves or the parameter box.
+        leg = ax.legend(title=_label("inhibitor", units), frameon=False, fontsize=9, title_fontsize=9,
+                        loc="upper left", bbox_to_anchor=(1.01, 1.0), borderaxespad=0.0)
         for t in leg.get_texts():
             t.set_color(TEXT)
     else:

@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, stats
 
+from .formatting import percent
 from .models import Model, get_model
 
 __all__ = ["FitResult", "fit", "compare_models", "as_data_dict", "WEIGHTINGS", "CI_METHODS"]
@@ -92,6 +93,19 @@ def _check_values(data: dict, model: Model) -> None:
         if column in ("substrate", "dose") and not np.any(values > 0):
             raise ValueError(f"All {column} concentrations are 0. kinetiq needs measurements at "
                              f"several {column} concentrations above zero.")
+    if "inhibitor" in model.variables and np.unique(data["inhibitor"]).size < 2:
+        levels = ", ".join(f"{x:g}" for x in np.unique(data["inhibitor"]))
+        raise ValueError(
+            "Inhibition models need measurements at two or more inhibitor concentrations (usually including "
+            f"0, i.e. no inhibitor); these data have only [I] = {levels}.")
+    response = data[_response_column(model)]
+    if np.all(response == 0):
+        what = "rates" if model.kind != "dose-response" else "responses"
+        raise ValueError(f"All {what} are 0: there is no {'enzyme activity' if what == 'rates' else 'effect'} "
+                         "to fit. Check the file, or the units of the measurement.")
+    if np.ptp(response) == 0:
+        raise ValueError(f"The {_response_column(model)} is the same at every concentration ({response[0]:g}), "
+                         "so there is no curve to fit.")
     if model.kind in ("kinetics", "inhibition"):
         rate = data[_response_column(model)]
         if np.median(rate) < 0:
@@ -151,7 +165,7 @@ class FitResult:
 
     def to_frame(self) -> pd.DataFrame:
         """Parameter table with estimates, standard errors and confidence intervals."""
-        pct = round(self.confidence * 100)
+        pct = percent(self.confidence)
         rows = []
         for p, value in self.params.items():
             low, high = self.ci[p]
@@ -168,7 +182,7 @@ class FitResult:
 
     def summary(self) -> str:
         """Human-readable text summary."""
-        pct = round(self.confidence * 100)
+        pct = percent(self.confidence)
         lines = [
             f"Model: {self.model.name}  ({self.model.description})",
             f"n = {self.n} points, {self.k} parameters, R^2 = {self.r_squared:.4f}, "
@@ -372,7 +386,7 @@ def _blank_note(count: int, weighting: str) -> list[str]:
 
 
 def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
-                 fitted=None, sigma=None, weighting: str = "none") -> list[str]:
+                 fitted=None, sigma=None, weighting: str = "none", at_bound=None) -> list[str]:
     """Plain-language warnings about fits that should not be trusted blindly."""
     msgs = []
     n, k = len(data[_response_column(model)]), len(params)
@@ -444,9 +458,13 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                     f"concentration ({top:.3g}). It is still determined by the data, but its upper "
                     f"limit is uncertain; measuring at higher concentrations would narrow it."
                 )
-        for bound, label in ((model.lower[i], "lower"), (model.upper[i], "upper")):
-            if np.isfinite(bound) and abs(v - bound) <= 1e-6 * max(1.0, abs(bound)):
-                msgs.append(f"{p} hit its {label} bound ({bound:g}); the model may not suit the data.")
+        if at_bound is None:
+            hits = [(label, bound) for bound, label in ((model.lower[i], "lower"), (model.upper[i], "upper"))
+                    if np.isfinite(bound) and abs(v - bound) <= 1e-6 * max(1.0, abs(bound))]
+        else:
+            hits = [(label, bound) for name, label, bound in at_bound if name == p]
+        for label, bound in hits:
+            msgs.append(f"{p} hit its {label} bound ({bound:g}); the model may not suit the data.")
     # Classic experimental-design check: substrate range should bracket Km.
     for p in ("Km", "K_half"):
         if p in params and "substrate" in data:
@@ -555,6 +573,11 @@ def fit(
     raw = as_data_dict(data)
     _check_columns(raw, model)
     data = _clean(raw, model)
+    if len(data[_response_column(model)]) == 0:
+        needed = ", ".join((*model.variables, _response_column(model)))
+        raise ValueError(
+            f"No row has numbers in all the columns '{model.name}' needs ({needed}). Cells must hold plain "
+            "numbers (e.g. 0.5, not '0.5 uM'); put units in the column names instead.")
     _check_values(data, model)
     dropped_blanks = 0
     if weights != "none" and "substrate" in model.variables:
@@ -600,6 +623,12 @@ def fit(
     stderr_arr = np.sqrt(np.clip(variances, 0, None))
     stderr_arr[~np.isfinite(variances) | unidentifiable] = np.nan
     params = dict(zip(model.params, map(float, popt), strict=True))
+    # Parameters stuck at a limit, judged in the rescaled units the optimiser used, so
+    # that tiny values in mol/L or M/s are not mistaken for "at zero".
+    at_bound = [(name, label, 0.0 if abs(bound) < 1e-9 else float(bound))
+                for name, value, lo, hi in zip(model.params, popt, model.lower, model.upper, strict=True)
+                for bound, label in ((lo, "lower"), (hi, "upper"))
+                if np.isfinite(bound) and abs(value - bound) <= 1e-6 * max(1.0, abs(bound))]
 
     # Confidence intervals
     samples = None
@@ -681,7 +710,7 @@ def fit(
         confidence=confidence, rss=rss, r_squared=r2, n=n, aic=aic, aicc=aicc, bic=bic,
         bootstrap_samples=samples,
         warnings=_blank_note(dropped_blanks, weighting)
-        + _diagnostics(model, data, params, stderr, fitted, sigma, weighting) + extra_notes,
+        + _diagnostics(model, data, params, stderr, fitted, sigma, weighting, at_bound) + extra_notes,
         weighting=weighting, sigma=sigma, weighted_rss=weighted_rss,
     )
 
@@ -868,9 +897,15 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
     table = pd.DataFrame(rows)
     if "AICc" in table and table["AICc"].notna().any():
         finite = np.isfinite(table["AICc"])
-        best = table.loc[finite, "AICc"].min()
-        table["delta_AICc"] = table["AICc"] - best
-        rel = np.exp(-0.5 * table["delta_AICc"].where(finite))
-        table["akaike_weight"] = rel / rel.sum()
+        if finite.sum() >= 2:
+            # Only models with a finite AICc are compared; one with too few points for AICc
+            # (n <= parameters + 2) gets no weight, rather than leaving the others to share it all.
+            best = table.loc[finite, "AICc"].min()
+            table["delta_AICc"] = (table["AICc"] - best).where(finite)
+            rel = np.exp(-0.5 * table["delta_AICc"])
+            table["akaike_weight"] = rel / rel.sum()
+        else:
+            table["delta_AICc"] = np.nan
+            table["akaike_weight"] = np.nan
         table = table.sort_values("AICc", na_position="last").reset_index(drop=True)
     return table, results

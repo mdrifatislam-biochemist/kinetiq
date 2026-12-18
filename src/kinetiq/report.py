@@ -21,7 +21,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from . import __version__
 from .citation import citation
 from .fitting import WEIGHTING_LABELS, FitResult
-from .formatting import format_se, format_value, model_label, param_label
+from .formatting import format_se, format_value, model_label, param_label, percent
 from .plotting import plot_fit
 
 __all__ = ["write_report"]
@@ -102,7 +102,7 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
             "description": r.model.description, "n": r.n, "k": r.k,
             "r2": r.r_squared, "aicc": r.aicc, "ci_method": r.ci_method,
             "weighting": WEIGHTING_LABELS[r.weighting],
-            "ci_label": f"{round(r.confidence * 100)}% CI",
+            "ci_label": f"{percent(r.confidence)}% CI",
             "params": [_param_row(row, ci_cols) for _, row in frame.iterrows()],
             "warnings": r.warnings,
             "figure": _figure_base64(r, units),

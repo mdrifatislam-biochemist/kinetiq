@@ -53,6 +53,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
   antivirus, the "Unknown publisher" SmartScreen text, and log-folder instructions.
 
 These were found by an external QA review of the Windows installer and app (December 2026).
+- Second review (35 lab-style test files): Windows-1252 files with "µ" are read correctly (they were
+  mistaken for UTF-16); in comma-separated files "1,000" is a thousand (it was read as 1.0), and the
+  decimal mark is decided for the whole file; the separator and header row are found by looking for the
+  column names (titles with commas, up to 100 lines of instrument metadata); merged Excel cells are
+  filled in (merged inhibitor blocks were set to 0), and a merged unit header above rep1, rep2, … is
+  used; repeated column names are explained; notes about unreadable rate cells are no longer lost.
+- Clear messages for all-zero or constant responses, a single inhibitor concentration, and files where
+  no row has plain numbers; no false "hit its lower bound" warning for values in mol/L or M/s.
+- Akaike weights are only given when at least two models have a finite AICc; the Methods paragraph and
+  the command line say when models could not be ranked, mention exact ties, and print confidence levels
+  exactly (97.5%, not 98%). Inhibition figures put the legend outside the plot.
 - Bootstrap with relative weighting could take minutes when single refits failed to converge; a refit
   now gives up after 400 evaluations and is counted as failed, as before.
 - New warning when a dose-response plateau is at or below zero under 1/Y or 1/Y² weighting (the

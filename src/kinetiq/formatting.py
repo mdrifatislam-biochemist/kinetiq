@@ -94,6 +94,11 @@ def param_label(name: str, html: bool = False) -> str:
     return (_PARAM_HTML if html else _PARAM_MATHTEXT).get(name, name)
 
 
+def percent(fraction: float) -> str:
+    """0.95 -> '95', 0.975 -> '97.5': a confidence level without misleading rounding."""
+    return f"{round(fraction * 100, 6):g}"
+
+
 def model_label(name: str) -> str:
     """Human-readable model name, e.g. 'michaelis_menten' -> 'Michaelis–Menten'."""
     return _MODEL_NAMES.get(name, name.replace("_", " ").capitalize())

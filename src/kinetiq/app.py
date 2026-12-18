@@ -26,7 +26,7 @@ import streamlit as st
 from . import __version__
 from .citation import AUTHOR, DOI, citation
 from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
-from .formatting import format_se, format_value, model_label, pretty_unit
+from .formatting import format_se, format_value, model_label, percent, pretty_unit
 from .io import SYNONYMS, normalise_columns, read_data
 from .methods import methods_text
 from .models import MODEL_FAMILIES, MODELS
@@ -317,7 +317,7 @@ def parameter_table(res, units: dict) -> pd.DataFrame:
             "Parameter": p,
             "Estimate": format_value(value, se),
             "Std. error": format_se(se) if np.isfinite(se) else "not determined",
-            f"{res.confidence:.0%} CI": f"{_ci_text(low, se)} – {_ci_text(high, se)}",
+            f"{percent(res.confidence)}% CI": f"{_ci_text(low, se)} – {_ci_text(high, se)}",
             "Unit": unit,
         })
     return pd.DataFrame(rows)
@@ -391,7 +391,7 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
         else:
             st.warning("Too few data points to compare the models (AICc needs more points than parameters + 2). "
                        "Measure at more concentrations.")
-        close = comparison[(comparison["delta_AICc"] > 0) & (comparison["delta_AICc"] < 2)]
+        close = comparison.iloc[1:][comparison.iloc[1:]["delta_AICc"] < 2]
         if len(close):
             names = ", ".join(model_label(m) for m in close["model"])
             what = {"inhibition": "inhibitor and substrate concentrations",
