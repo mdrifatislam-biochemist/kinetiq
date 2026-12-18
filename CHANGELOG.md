@@ -13,6 +13,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   It calls the same functions as `kinetiq fit` and shows the equivalent command. Built with Streamlit;
   `app/streamlit_app.py` lets it be hosted on Streamlit Community Cloud.
 - The example data sets (and the real yeast ADH data set) are now installed with the package.
+- `kinetiq app` opens the browser itself (also under WSL, through Windows) and skips Streamlit's
+  first-run e-mail question; `--no-browser` turns the browser opening off.
 
 ### Fixed
 - Bootstrap with relative weighting could take minutes when single refits failed to converge; a refit

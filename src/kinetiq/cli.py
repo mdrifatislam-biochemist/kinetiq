@@ -63,7 +63,8 @@ def cite(as_bibtex):
 
 @main.command("app")
 @click.option("--port", default=8501, show_default=True, help="Port for the local web server.")
-def app_command(port):
+@click.option("--no-browser", is_flag=True, help="Do not open a web browser.")
+def app_command(port, no_browser):
     """Open the point-and-click kinetiq app in your web browser."""
     try:
         import streamlit  # noqa: F401
@@ -71,14 +72,54 @@ def app_command(port):
         raise click.ClickException(
             'The app needs Streamlit. Install it with:  pip install "kinetiq[app]"') from exc
     import subprocess
+    import threading
 
+    url = f"http://localhost:{port}"
     script = Path(__file__).with_name("_launcher") / "kinetiq_app.py"
-    click.echo("Starting the kinetiq app. Your browser should open; if not, go to "
-               f"http://localhost:{port}\nPress Ctrl+C here to stop it.")
+    click.echo(f"Starting the kinetiq app at {url}\nIf no browser window opens, open that address "
+               "yourself. Press Ctrl+C here to stop the app.")
+    # Headless mode skips Streamlit's first-run e-mail question; kinetiq opens the
+    # browser itself, which also works under WSL, where Streamlit's attempt fails.
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
-           "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal",
-           "--theme.base", "light", "--theme.primaryColor", "#257de0"]
+           "--server.headless", "true", "--browser.gatherUsageStats", "false",
+           "--client.toolbarMode", "minimal", "--theme.base", "light", "--theme.primaryColor", "#257de0"]
+    if not no_browser:
+        threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
     raise SystemExit(subprocess.call(cmd))
+
+
+def _is_wsl() -> bool:
+    try:
+        return "microsoft" in Path("/proc/version").read_text().lower()
+    except OSError:
+        return False
+
+
+def _open_browser_when_ready(url: str, timeout: float = 30.0) -> None:
+    """Wait until the app answers, then open it in the user's browser."""
+    import subprocess
+    import time
+    import urllib.request
+    import webbrowser
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            urllib.request.urlopen(url, timeout=1)  # noqa: S310 - a localhost address we built
+            break
+        except OSError:
+            time.sleep(0.5)
+    else:
+        return
+    if _is_wsl():
+        # Linux inside Windows has no browser of its own: ask Windows to open the address.
+        try:
+            subprocess.run(["explorer.exe", url], check=False, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    webbrowser.open(url)
 
 
 @main.command("models")

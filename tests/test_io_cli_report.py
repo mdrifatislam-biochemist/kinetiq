@@ -93,3 +93,22 @@ def test_cite_command_and_author_in_version(tmp_path):
     result = runner.invoke(main, ["fit", str(data), "-m", "michaelis_menten", "-o", str(tmp_path)])
     assert result.exit_code == 0, result.output
     assert citation() in (tmp_path / "report.html").read_text(encoding="utf-8")
+
+
+def test_app_opens_browser_through_windows_under_wsl(monkeypatch):
+    import subprocess
+    import urllib.request
+    import webbrowser
+
+    from kinetiq import cli
+
+    calls = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: None)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **k: calls.append(cmd))
+    monkeypatch.setattr(webbrowser, "open", lambda url: calls.append(["webbrowser", url]))
+
+    monkeypatch.setattr(cli, "_is_wsl", lambda: True)
+    cli._open_browser_when_ready("http://localhost:8501")
+    monkeypatch.setattr(cli, "_is_wsl", lambda: False)
+    cli._open_browser_when_ready("http://localhost:8501")
+    assert calls == [["explorer.exe", "http://localhost:8501"], ["webbrowser", "http://localhost:8501"]]
