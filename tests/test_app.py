@@ -58,13 +58,16 @@ def test_typed_data_runs_and_changed_settings_ask_for_rerun():
     assert "Fill in the measured values" in at.info[0].value
     s = [0.5, 1, 2, 5, 10, 20, 50]  # the template's substrate column; fill in the rates
     noise = [1.02, 0.97, 1.01, 0.99, 1.03, 0.98, 1.0]
-    at.session_state["editor_kinetics"] = {
-        "edited_rows": {i: {"rate": 10 * x / (4 + x) * e} for i, (x, e) in enumerate(zip(s, noise, strict=True))},
-        "added_rows": [], "deleted_rows": []}
+    edits = {"edited_rows": {i: {"rate": 10 * x / (4 + x) * e} for i, (x, e) in enumerate(zip(s, noise, strict=True))},
+             "added_rows": [], "deleted_rows": []}
+    at.session_state["editor_kinetics"] = edits
     at.run()
+    # Older Streamlit test runners forget table edits between runs; a browser keeps them.
+    at.session_state["editor_kinetics"] = edits
     at.sidebar.button[0].click().run()
     assert not at.exception and not at.error
     assert "Michaelis" in at.success[0].value
+    at.session_state["editor_kinetics"] = edits
     _radio(at, "Weighting").set_value("1/y2").run()
     assert any("settings changed" in i.value for i in at.info)
 
