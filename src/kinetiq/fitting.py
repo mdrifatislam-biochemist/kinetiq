@@ -227,7 +227,7 @@ def _weighted_fit(model: Model, data: dict, start, scheme: str):
 # Fitting
 # ---------------------------------------------------------------------------
 
-def _curve_fit(model: Model, data: dict, p0, sigma=None):
+def _curve_fit(model: Model, data: dict, p0, sigma=None, maxfev: int = 20000):
     y = data[_response_column(model)]
     xdata = [data[v] for v in model.variables]
 
@@ -246,10 +246,13 @@ def _curve_fit(model: Model, data: dict, p0, sigma=None):
         warnings.simplefilter("ignore", optimize.OptimizeWarning)
         popt, pcov = optimize.curve_fit(
             f, np.zeros_like(y), y, p0=p0, sigma=sigma, absolute_sigma=False,
-            bounds=(lower, upper), method="trf", maxfev=20000,
+            bounds=(lower, upper), method="trf", maxfev=maxfev,
         )
     return popt, pcov
 
+
+#: Most function evaluations allowed for one bootstrap refit.
+BOOTSTRAP_MAXFEV = 400
 
 #: Ratio of smallest to largest singular value of the scaled Jacobian below
 #: which the fit is treated as having unidentifiable parameters. Well-posed
@@ -357,6 +360,21 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                     f"Even with {weighting} weighting the scatter still grows with the response "
                     f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); try a stronger weighting."
                 )
+        plateau_at_zero = model.kind == "dose-response" and min(params["bottom"], params["top"]) <= 0
+        if weighting in ("1/y", "1/y2") and plateau_at_zero:
+            msgs.append(
+                f"A plateau of the curve is at or below zero (bottom = {params['bottom']:.3g}), so "
+                f"{weighting} weighting gives the points near zero almost unlimited weight and distorts "
+                "the fit. Relative weighting needs a response that stays positive: use no weighting "
+                "here, or check whether background subtraction pushed values below zero."
+            )
+        elif weighting in ("1/y", "1/y2") and np.min(fitted) < 0 < np.max(fitted):
+            msgs.append(
+                f"The fitted curve crosses zero (it goes down to {np.min(fitted):.3g}), so {weighting} "
+                "weighting gives the points near zero almost unlimited weight and distorts the fit. "
+                "Relative weighting needs a response that stays positive: use no weighting here, or "
+                "check whether background subtraction pushed values below zero."
+            )
     if n < k + 3:
         msgs.append(f"Only {n} data points for {k} parameters; estimates will be very uncertain.")
     for p, v in params.items():
@@ -614,7 +632,10 @@ def _bootstrap(model, data, popt, fitted, *, n_boot, seed, sigma):
         best, best_rss = None, np.inf
         for start in starts:
             try:
-                p, _ = _curve_fit(model, resampled, start, sigma)
+                # Refits start next to the answer and normally converge in well under
+                # 100 evaluations; one that needs thousands has failed, and is skipped
+                # (and counted) rather than allowed to stall the whole bootstrap.
+                p, _ = _curve_fit(model, resampled, start, sigma, maxfev=BOOTSTRAP_MAXFEV)
             except (RuntimeError, ValueError):
                 continue
             rss = float(np.sum(((model.evaluate(resampled, p) - resampled[resp]) * weight) ** 2))

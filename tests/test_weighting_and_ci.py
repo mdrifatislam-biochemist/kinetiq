@@ -225,3 +225,11 @@ def test_profile_lower_limit_shown_as_zero():
         res = fit({"substrate": s, "inhibitor": i, "rate": v}, "mixed", weights="1/y2", ci="profile")
     for lo, _ in res.ci.values():
         assert lo == 0 or lo > 1e-6
+
+
+def test_relative_weighting_warns_when_plateau_reaches_zero():
+    data = kinetiq.read_data(ROOT / "examples" / "data" / "dose_response.csv")
+    res = fit(data, "dose_response", weights="1/y2")
+    assert res.params["bottom"] < 0
+    assert any("plateau of the curve is at or below zero" in w for w in res.warnings)
+    assert not any("plateau" in w for w in fit(data, "dose_response").warnings)
