@@ -192,7 +192,7 @@ def _mm_with_blanks():
 @pytest.mark.parametrize("ci", ["asymptotic", "profile", "bootstrap"])
 def test_blank_points_left_out_of_weighted_fits(weights, ci):
     data = _mm_with_blanks()
-    res = fit(data, "michaelis_menten", weights=weights, ci=ci, bootstrap=100, seed=1)
+    res = fit(data, "michaelis_menten", weights=weights, ci=ci, bootstrap=100 if ci == "bootstrap" else 0, seed=1)
     assert res.n == 7
     assert any("[S] = 0 were left out" in w for w in res.warnings)
     lo, hi = res.ci["Km"]
@@ -244,9 +244,9 @@ def test_results_do_not_depend_on_units(ci, weights):
     dose = np.logspace(-11, -6, 10)
     resp = 100 / (1 + dose / 1e-9) + rng.normal(0, 2, 10)
     molar = fit(pd.DataFrame({"dose": dose, "response": resp}), "dose_response",
-                ci=ci, weights=weights, bootstrap=100, seed=3)
+                ci=ci, weights=weights, bootstrap=100 if ci == "bootstrap" else 0, seed=3)
     nano = fit(pd.DataFrame({"dose": dose * 1e9, "response": resp}), "dose_response",
-               ci=ci, weights=weights, bootstrap=100, seed=3)
+               ci=ci, weights=weights, bootstrap=100 if ci == "bootstrap" else 0, seed=3)
     assert molar.params["IC50"] * 1e9 == pytest.approx(nano.params["IC50"], rel=1e-6)
     assert molar.params["top"] == pytest.approx(nano.params["top"], rel=1e-6)
     for a, b in zip(molar.ci["IC50"], nano.ci["IC50"], strict=True):

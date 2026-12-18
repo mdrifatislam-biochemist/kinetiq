@@ -188,7 +188,7 @@ def _column_decimal(kinds: dict[str, str], file_mark: str | None,
     separator in comma-separated files and Excel sheets and as the decimal mark otherwise.
     """
     comma, dot = "comma" in kinds, "dot" in kinds
-    if (comma and dot) or ("ambiguous comma" in kinds and "ambiguous dot" in kinds):
+    if (comma and dot) or (not comma and not dot and "ambiguous comma" in kinds and "ambiguous dot" in kinds):
         return "mixed", None  # see _read_mixed
     if comma and not dot:
         return ",", None
@@ -521,15 +521,25 @@ def _excel_rows(path: Path, sheet) -> tuple[list[list], list[tuple[int, int, int
     """Cell values of one sheet, its merged ranges (0-based, inclusive), the sheet names, and how many
     formula cells have no saved result."""
     if path.suffix.lower() == ".xls":
-        book = pd.ExcelFile(path)
-        raw = pd.read_excel(book, sheet_name=0 if sheet is None else sheet, header=None, dtype=object)
+        try:
+            book = pd.ExcelFile(path)
+        except Exception as exc:  # xlrd raises its own error types for damaged files
+            raise ValueError(_not_excel(path)) from exc
+        name = _sheet_name(book.sheet_names, sheet)
+        raw = pd.read_excel(book, sheet_name=name, header=None, dtype=object)
         return raw.where(raw.notna(), None).values.tolist(), [], book.sheet_names, 0
+    import zipfile
+
     import openpyxl
+    from openpyxl.utils.exceptions import InvalidFileException
 
     def pick(book):
-        return book.worksheets[sheet] if isinstance(sheet, int) else book[sheet] if sheet else book.worksheets[0]
+        return book[_sheet_name(book.sheetnames, sheet)]
 
-    book = openpyxl.load_workbook(path, data_only=True)
+    try:
+        book = openpyxl.load_workbook(path, data_only=True)
+    except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError) as exc:
+        raise ValueError(_not_excel(path)) from exc
     ws = pick(book)
     rows = [list(r) for r in ws.iter_rows(values_only=True)]
     ranges = [(r.min_row - 1, r.min_col - 1, r.max_row - 1, r.max_col - 1) for r in ws.merged_cells.ranges]
@@ -544,6 +554,28 @@ def _excel_rows(path: Path, sheet) -> tuple[list[list], list[tuple[int, int, int
                         and rows[i][j] is None:
                     uncached += 1
     return rows, ranges, book.sheetnames, uncached
+
+
+def _not_excel(path: Path) -> str:
+    return (f"'{path.name}' could not be opened as an Excel file: it may be damaged, or be another kind of file "
+            "with an Excel name. Open it in Excel and save it again (or save it as CSV).")
+
+
+def _sheet_name(names: list[str], sheet) -> str:
+    """The sheet asked for: a name, a 0-based index (from Python), or a number counted from 1 (as typed)."""
+    if sheet is None or sheet == "":
+        return names[0]
+    if isinstance(sheet, int) and not isinstance(sheet, bool) and 0 <= sheet < len(names):
+        return names[sheet]
+    if isinstance(sheet, str):
+        if sheet in names:
+            return sheet
+        lower = {n.lower(): n for n in names}
+        if sheet.strip().lower() in lower:
+            return lower[sheet.strip().lower()]
+        if sheet.strip().isdigit() and 1 <= int(sheet) <= len(names):
+            return names[int(sheet) - 1]
+    raise ValueError(f"This file has no sheet '{sheet}'. Its sheets are: {', '.join(names)}.")
 
 
 def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:

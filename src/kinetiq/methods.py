@@ -142,7 +142,13 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
             f"Parameters are reported as estimate ± asymptotic standard error, with {_ci_phrase(best, seed)} in "
             f"parentheses: {_parameter_list(best, units)}.")
     else:
-        sentences.append(f"None of the parameters could be determined from these data: {_parameter_list(best, units)}.")
+        bounds = [b for low_high in best.ci.values() for b in low_high]
+        if any(np.isfinite(b) for b in bounds):
+            sentences.append(f"None of the parameters had a finite standard error; {_ci_phrase(best, seed)} are "
+                             f"given where the data limit them: {_parameter_list(best, units)}.")
+        else:
+            sentences.append(f"None of the parameters could be determined from these data: "
+                             f"{_parameter_list(best, units)}.")
     if best.weighting in ("1/y", "1/y2"):
         sentences.append("Standard errors and confidence intervals were computed with the weights held at their "
                          "best-fit values.")

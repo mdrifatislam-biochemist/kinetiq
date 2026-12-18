@@ -38,7 +38,7 @@ i.e. they use K = parameters + 1.</p>
 <table>
   <tr><th>Model</th><th>Parameters</th><th>R²</th><th>AICc</th><th>ΔAICc</th><th>Akaike weight</th></tr>
   {% for row in comparison %}
-  <tr class="{{ 'best' if loop.first else '' }}">
+  <tr{% if loop.first and row.akaike_weight is not none %} class="best"{% endif %}>
     <td>{{ row.model }}</td>
     {% if row.error %}<td colspan="5">failed: {{ row.error }}</td>
     {% else %}<td>{{ row.n_params }}</td><td>{{ row.R2|num('%.4f') }}</td><td>{{ row.AICc|num('%.2f') }}</td>

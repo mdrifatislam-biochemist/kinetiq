@@ -24,9 +24,9 @@ import pandas as pd
 
 from . import __version__
 from .citation import AUTHOR, bibtex, citation
-from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
+from .fitting import CI_METHODS, WEIGHTINGS, check_settings, compare_models, fit
 from .io import read_data
-from .models import MODEL_FAMILIES, MODELS
+from .models import MODEL_FAMILIES, MODELS, get_model
 from .plotting import plot_fit
 from .report import write_report
 
@@ -142,16 +142,23 @@ def list_models():
 @click.option("--ci", "ci_method", type=click.Choice(list(CI_METHODS)), default=None,
               help="Confidence intervals: asymptotic (fast), profile (recommended for publication) or "
                    "bootstrap. Default: bootstrap if --bootstrap is given, otherwise asymptotic.")
-@click.option("-b", "--bootstrap", default=0, show_default=True,
+@click.option("-b", "--bootstrap", type=click.IntRange(min=0), default=0, show_default=True,
               help="Bootstrap resamples (implies --ci bootstrap; 1000+ recommended).")
 @click.option("--seed", type=int, default=None, help="Random seed for reproducible bootstrap results.")
-@click.option("--confidence", default=0.95, show_default=True, help="Confidence level of the intervals.")
-@click.option("--sheet", default=None, help="Excel sheet name (default: first sheet).")
+@click.option("--confidence", default=0.95, show_default=True,
+              help="Confidence level of the intervals, as a fraction (0.95 = 95%).")
+@click.option("--sheet", default=None, help="Excel sheet name or number, counted from 1 (default: first sheet).")
 @click.option("-o", "--out", type=click.Path(file_okay=False, path_type=Path), default=Path("kinetiq_results"),
               show_default=True, help="Output folder.")
 @click.option("--title", default=None, help="Title for the report.")
 def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, sheet, out, title):
     """Fit model(s) to DATA (CSV, TSV or Excel) and write tables, figures and an HTML report."""
+    try:
+        check_settings(confidence, ci_method, bootstrap)
+        # One fit per model, even if it was named twice (e.g. -m mm -m michaelis_menten).
+        models = tuple(dict.fromkeys(get_model(m).name for m in models))
+    except (KeyError, ValueError) as exc:
+        raise click.ClickException(str(exc).strip('"')) from exc
     try:
         df = read_data(data, sheet=sheet)
     except ValueError as exc:
@@ -178,7 +185,7 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
     else:
         try:
             comparison, fitted = compare_models(df, models, **kwargs)
-        except KeyError as exc:
+        except (KeyError, ValueError) as exc:
             raise click.ClickException(str(exc)) from exc
         if not fitted:
             raise click.ClickException("No model could be fitted:\n" + comparison.to_string(index=False))

@@ -32,7 +32,8 @@ from scipy import optimize, stats
 from .formatting import percent
 from .models import Model, get_model
 
-__all__ = ["FitResult", "fit", "compare_models", "as_data_dict", "WEIGHTINGS", "CI_METHODS"]
+__all__ = ["FitResult", "fit", "compare_models", "check_settings", "as_data_dict", "WEIGHTINGS",
+           "CI_METHODS"]
 
 
 # ---------------------------------------------------------------------------
@@ -563,10 +564,9 @@ def fit(
         raise ValueError(f"Unknown weighting '{weights}'. Choose from: {', '.join(WEIGHTINGS)}")
     if sigma is not None and weights != "none":
         raise ValueError("Give either 'sigma' or 'weights', not both.")
+    check_settings(confidence, ci, bootstrap)
     if ci is None:
         ci = "bootstrap" if bootstrap and bootstrap > 0 else "asymptotic"
-    if ci not in CI_METHODS:
-        raise ValueError(f"Unknown confidence-interval method '{ci}'. Choose from: {', '.join(CI_METHODS)}")
     if ci == "bootstrap" and not bootstrap:
         bootstrap = 1000
 
@@ -859,6 +859,29 @@ def _profile_ci(model, data, popt, sigma, weighted_rss, stderr, confidence):
 # Model comparison
 # ---------------------------------------------------------------------------
 
+#: Fewer resamples than this cannot give a usable percentile interval.
+MIN_BOOTSTRAP = 50
+
+
+def check_settings(confidence=0.95, ci=None, bootstrap=0) -> None:
+    """Raise a clear ValueError for a confidence level, interval method or resample count that cannot work."""
+    if not isinstance(confidence, (int, float)) or not 0 < confidence < 1:
+        hint = f" (for example 0.95 for 95%, not {confidence:g})" if isinstance(confidence, (int, float)) \
+            and 1 < confidence < 100 else " (for example 0.95 for 95%)"
+        raise ValueError(f"The confidence level must be between 0 and 1{hint}.")
+    if ci is not None and ci not in CI_METHODS:
+        raise ValueError(f"Unknown confidence-interval method '{ci}'. Choose from: {', '.join(CI_METHODS)}")
+    bootstrap = bootstrap or 0
+    if bootstrap < 0:
+        raise ValueError("The number of bootstrap resamples cannot be negative.")
+    if 0 < bootstrap < MIN_BOOTSTRAP:
+        raise ValueError(f"{bootstrap} bootstrap resamples are too few for an interval; use at least "
+                         f"{MIN_BOOTSTRAP} (1000 or more is recommended).")
+    if bootstrap and ci in ("asymptotic", "profile"):
+        raise ValueError(f"A number of bootstrap resamples was given, but the intervals are set to '{ci}'. "
+                         "Choose bootstrap intervals, or leave out the number of resamples.")
+
+
 def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, FitResult]]:
     """Fit several models to the same data and rank them by AICc.
 
@@ -871,7 +894,10 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
     does not prove a mechanism. All models are fitted to the same points:
     rows missing a value any of the models needs are left out of every fit.
     """
+    check_settings(fit_kwargs.get("confidence", 0.95), fit_kwargs.get("ci"), fit_kwargs.get("bootstrap", 0))
     models = [get_model(name) if isinstance(name, str) else name for name in models]
+    # The same model given twice (e.g. 'mm' and 'michaelis_menten') would be compared with itself.
+    models = [m for i, m in enumerate(models) if m.name not in {x.name for x in models[:i]}]
     # Every model must be fitted to exactly the same points, or AICc values are not comparable:
     # keep only rows that have a value in every column any of the models uses.
     data = as_data_dict(data)

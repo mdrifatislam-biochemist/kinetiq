@@ -323,16 +323,28 @@ def parameter_table(res, units: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _count(v) -> str:
+    return str(int(v)) if isinstance(v, (int, float)) and np.isfinite(v) else "—"
+
+
+def best_label(comparison: pd.DataFrame) -> str:
+    """'Best model' only when AICc could rank the models."""
+    return "Best model" if np.isfinite(comparison.iloc[0]["akaike_weight"]) else "Model shown"
+
+
 def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
+    errors = comparison["error"] if "error" in comparison else pd.Series([np.nan] * len(comparison))
     table = pd.DataFrame({
         "Model": comparison["model"].map(model_label),
-        "Parameters": comparison["n_params"],
+        "Parameters": comparison["n_params"].map(_count),
         "R²": comparison["R2"].map(lambda v: f"{v:.4f}" if np.isfinite(v) else "—"),
         "AICc": comparison["AICc"].map(lambda v: f"{v:.2f}" if np.isfinite(v) else "—"),
         "ΔAICc": comparison["delta_AICc"].map(lambda v: f"{v:.2f}" if np.isfinite(v) else "—"),
         "Akaike weight": comparison["akaike_weight"].map(lambda v: f"{v:.3f}" if np.isfinite(v) else "—"),
-        "Warnings": comparison["n_warnings"],
+        "Warnings": comparison["n_warnings"].map(_count),
     })
+    if errors.notna().any():
+        table["Note"] = [f"Could not be fitted: {e}" if isinstance(e, str) else "" for e in errors]
     return table
 
 
@@ -382,7 +394,7 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
     if comparison is not None:
         best = comparison.iloc[0]
         weight = best["akaike_weight"]
-        tiles([("Best model", model_label(best["model"])),
+        tiles([(best_label(comparison), model_label(best["model"])),
                ("Akaike weight", f"{weight:.2f}" if np.isfinite(weight) else "—"),
                ("R²", _fmt(top.r_squared, "{:.4f}")), ("Data points", str(top.n))])
         if np.isfinite(weight):

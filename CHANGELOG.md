@@ -53,6 +53,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   header is only used for the same column (or for replicates under Rate/Response); a semicolon inside
   quotes no longer changes how a comma file is read; `uM/min` and `µM/min` are the same unit; `1,` is
   read as 1; empty merged cells give no note.
+- Fifth external review: settings that cannot work are refused with a plain message instead of giving
+  nonsense: `--confidence 95` (it must be a fraction, 0.95), negative or very few (< 50) bootstrap
+  resamples, and a resample count together with `--ci profile`/`asymptotic` (it was silently ignored).
+  A missing Excel sheet or a damaged Excel file gives a clear message instead of a crash, and
+  `--sheet 2` picks the second sheet. The same model named twice (`-m mm -m michaelis_menten`) is fitted
+  once. A column using one number style throughout (`0.5`, `1.500`, `1,000`) is no longer taken as
+  mixed. In the app, failed models show why they failed and counts show no `NaN`; models that AICc
+  cannot rank are not called "best" in the app or the report; the Methods text names the interval
+  method when no standard error could be computed.
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).
