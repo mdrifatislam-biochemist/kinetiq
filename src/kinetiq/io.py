@@ -37,6 +37,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .formatting import pretty_unit
+
 __all__ = ["read_data", "normalise_columns", "to_number"]
 
 SYNONYMS = {
@@ -73,13 +75,14 @@ def _is_known(column) -> bool:
 
 _PLAIN_RE = re.compile(r"^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$")
 _SIMPLE_RE = re.compile(r"^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d+)?$")
-_COMMA_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?([eE][-+]?\d+)?$")
-_DOT_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?([eE][-+]?\d+)?$")
-_SPACE_GROUPS_RE = re.compile(r"^[-+]?\d{1,3}([ \u00a0\u202f]\d{3})+([.,]\d+)?([eE][-+]?\d+)?$")
+# Thousands separators are never combined with an exponent: 1,500e-9 is 1.5e-9, not 1500e-9.
+_COMMA_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$")
+_DOT_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$")
+_SPACE_GROUPS_RE = re.compile(r"^[-+]?[1-9]\d{0,2}([ \u00a0\u202f]\d{3})+([.,]\d+)?$")
 _AMBIGUOUS_COMMA_RE = re.compile(r"^[-+]?[1-9]\d{0,2},\d{3}$")  # 1,000: a thousand, or one?
 _AMBIGUOUS_DOT_RE = re.compile(r"^[-+]?[1-9]\d{0,2}\.\d{3}$")  # 1.000: one, or a thousand?
-_ONE_COMMA_RE = re.compile(r"^[-+]?\d*,\d+([eE][-+]?\d+)?$")
-_ONE_DOT_RE = re.compile(r"^[-+]?\d*\.\d+([eE][-+]?\d+)?$")
+_ONE_COMMA_RE = re.compile(r"^[-+]?(\d+,\d*|,\d+)([eE][-+]?\d+)?$")
+_ONE_DOT_RE = re.compile(r"^[-+]?(\d+\.\d*|\.\d+)([eE][-+]?\d+)?$")
 
 
 def _clean_text(value) -> str | None:
@@ -185,20 +188,36 @@ def _column_decimal(kinds: dict[str, str], file_mark: str | None,
     separator in comma-separated files and Excel sheets and as the decimal mark otherwise.
     """
     comma, dot = "comma" in kinds, "dot" in kinds
+    if (comma and dot) or ("ambiguous comma" in kinds and "ambiguous dot" in kinds):
+        return "mixed", None  # see _read_mixed
     if comma and not dot:
         return ",", None
     if dot and not comma:
         return ".", None
-    if comma and dot:
-        return None, None  # both kinds of cell: each is read on its own
-    if "ambiguous comma" in kinds and "ambiguous dot" in kinds:
-        return None, None
     if "ambiguous comma" in kinds:
         mark = file_mark or ("." if comma_thousands else ",")
         return mark, kinds["ambiguous comma"]
     if "ambiguous dot" in kinds:
         return file_mark or ".", kinds["ambiguous dot"]
     return ".", None
+
+
+def _read_mixed(cell) -> float | None:
+    """A cell of a column that uses both decimal commas and decimal points (e.g. '1,109' and '1.958'):
+    a column typed both ways has no thousands separators, so a single mark is the decimal mark."""
+    if not isinstance(cell, str):
+        return to_number(cell)
+    text = _clean_text(cell)
+    if text and text.count(",") + text.count(".") == 1:
+        return to_number(text.replace(",", "."), ".")
+    return to_number(cell)
+
+
+def _mixed_note(column: str, kinds: dict[str, str]) -> str:
+    comma = kinds.get("comma") or kinds.get("ambiguous comma")
+    dot = kinds.get("dot") or kinds.get("ambiguous dot")
+    return (f"The '{column}' column mixes decimal commas and decimal points (e.g. '{comma}' and '{dot}'); "
+            "both were read as decimal marks. Check these values, and use one decimal mark throughout.")
 
 
 def _ambiguous_note(column: str, example: str, decimal: str | None) -> str:
@@ -230,6 +249,8 @@ def _coerce(df: pd.DataFrame, columns: list, comma_thousands: bool = True):
     for col in columns:
         decimal, example = _column_decimal(kinds[col], file_mark, comma_thousands)
         name = _split_unit(col)[0]
+        if decimal == "mixed":
+            notes.append(_mixed_note(name, kinds[col]))
         if example is not None:
             as_decimal = to_number(example, "," if "," in example else ".")
             # Worth a note when a separator was taken as thousands, or when nothing in the file settles it.
@@ -237,16 +258,18 @@ def _coerce(df: pd.DataFrame, columns: list, comma_thousands: bool = True):
                 notes.append(_ambiguous_note(name, example, decimal))
         values = []
         for row, cell in zip(df.index, df[col], strict=True):
-            number = to_number(cell, decimal)
+            number = _read_mixed(cell) if decimal == "mixed" else to_number(cell, decimal)
             if number is None and not _blank(cell):
                 skipped.setdefault(col, []).append(f"row {row} '{name}': {str(cell).strip()!r}")
             if number is not None and isinstance(cell, str):
                 text = _clean_text(cell) or ""
-                mark = decimal or ("," if text.rfind(",") > text.rfind(".") else ".")
-                separator = "." if mark == "," else ","
-                if mark == "," and "," in text:
+                # How each mark was used: compare with the two possible readings of the cell.
+                if "," in text and number == to_number(text, ",") and number != to_number(text, "."):
                     seen.setdefault("decimal comma", f"'{cell.strip()}' was read as {_g(number)}")
-                if separator in text or text != cell.strip().replace("\u2212", "-"):
+                grouped = ("," in text and number == to_number(text, ".") and number != to_number(text, ",")) or \
+                    ("." in text and number == to_number(text, ",") and number != to_number(text, ".")) or \
+                    text != cell.strip().replace("\u2212", "-")
+                if grouped:
                     seen.setdefault("thousands", f"'{cell.strip()}' was read as {_g(number)}")
             values.append(np.nan if number is None else number)
         df[col] = np.asarray(values, float)
@@ -288,7 +311,8 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
                                  "units). Give each column its own name (e.g. rep1, rep2, rep3).")
             replicate_cols.append(col)
             if unit:
-                replicate_units.setdefault(unit, []).append(str(col))
+                same = pretty_unit(unit.replace("\u03bc", "\u00b5").replace(" ", ""))
+                replicate_units.setdefault(same, []).append(str(col))
             replicate_unit = replicate_unit or unit
             continue
         canonical = _LOOKUP.get(key, key)
@@ -371,13 +395,14 @@ def _header_index(rows: list[list]) -> int:
     return counts.index(max(counts)) if counts and max(counts) > 0 else 0
 
 
-def _rows_from_text(text: str, delimiter: str | None) -> list[list[str]]:
+def _rows_from_text(text: str, delimiter: str | None) -> tuple[list[list[str]], str]:
+    """The rows of a text file and the delimiter they were split on."""
     lines = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
     if delimiter is not None:
-        return list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter))
+        return list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter)), delimiter
     # Choose the separator that reveals the most recognised column names, so commas in a title line
     # or in decimal numbers cannot mislead it; fall back to the csv module's guess.
-    best, best_score = None, (0, 0)
+    best, best_score, best_delimiter = None, (0, 0), ","
     for candidate in (";", "\t", ","):
         rows = list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=candidate))
         counts = [_known_count(r) for r in rows[:HEADER_SEARCH_ROWS]]
@@ -388,14 +413,14 @@ def _rows_from_text(text: str, delimiter: str | None) -> list[list[str]]:
         consistent = sum(1 for r in rows[header + 1:] if len(r) == width)
         score = (max(counts), consistent)
         if score > best_score:
-            best, best_score = rows, score
+            best, best_score, best_delimiter = rows, score, candidate
     if best is not None:
-        return best
+        return best, best_delimiter
     try:
         delimiter = csv.Sniffer().sniff("\n".join(lines[:50]), delimiters=";\t,").delimiter
     except csv.Error:
         delimiter = ","
-    return list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter))
+    return list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter)), delimiter
 
 
 def _decode(raw: bytes) -> str:
@@ -434,7 +459,9 @@ def _table(rows: list[list], notes: list[str], header: int | None = None) -> pd.
         name = str(cell).strip() if not _blank(cell) else f"column {j + 1}"
         if _is_known(name) and _split_unit(name)[1] is None and not _blank(above[j]):
             unit = _split_unit(str(above[j]))[1]  # e.g. "Rate (nmol/min)" spanning rep1, rep2, rep3
-            if unit and _key(str(above[j])) in _LOOKUP:
+            over = _LOOKUP.get(_key(str(above[j])))
+            below = _LOOKUP.get(_key(name))
+            if unit and over and (over == below or (below is None and over in ("rate", "response"))):
                 name = f"{name} ({unit})"
         if _is_known(name):
             if _key(name) in seen_keys:
@@ -480,8 +507,9 @@ def _fill_merged(rows: list[list], ranges: list[tuple[int, int, int, int]], note
             fill(rows, r0, c0, r1, c1)
         else:
             fill(rows, r0, c0, r1, c0)
-            down = down or r1 > r0
-            across = across or c1 > c0
+            if not _blank(full[r0][c0]):
+                down = down or r1 > r0
+                across = across or c1 > c0
     if down:
         notes.append("Merged cells were filled in with their value on every row they span.")
     if across:
@@ -548,8 +576,8 @@ def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
     else:
         text = _decode(path.read_bytes())
         delimiter = "\t" if suffix in {".tsv", ".tab"} else None
-        rows = _rows_from_text(text, delimiter)
-        comma_thousands = delimiter is None and len(rows) > 0 and _split_check(text, rows)
+        rows, used = _rows_from_text(text, delimiter)
+        comma_thousands = used == ","  # commas split the cells, so a comma in a number groups thousands
     df = _table(rows, notes, header)
     if sheets and len(sheets) > 1 and not any(_is_known(c) for c in df.columns):
         current = sheets[0] if sheet is None else sheet
@@ -563,11 +591,3 @@ def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
     df.attrs["source"] = str(path)
     return df
 
-
-def _split_check(text: str, rows: list[list]) -> bool:
-    """True if the rows were split on commas (so a comma inside a number is more likely a thousands
-    separator than a decimal mark)."""
-    header = _header_index(rows)
-    line = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")][header]
-    return len(rows[header]) > 1 and line.count(",") >= len(rows[header]) - 1 and ";" not in line \
-        and "\t" not in line

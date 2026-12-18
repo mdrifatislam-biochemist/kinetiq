@@ -47,6 +47,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   longer hides the real header row; duplicate column names are caught regardless of capitals and units,
   and replicate columns in different units give a clear message; Excel formulas without saved results
   (files made by scripts) are explained, with the fix (open and save the file in Excel).
+- Fourth external review: a column that mixes decimal commas and points (`1,109` and `1.958`) is read
+  with both as decimal marks and a note, instead of 1000× too large; scientific notation never has
+  thousands separators (`1,500e-9` is 1.5e-9); `0 500` is a typo, not 500; a unit in the row above the
+  header is only used for the same column (or for replicates under Rate/Response); a semicolon inside
+  quotes no longer changes how a comma file is read; `uM/min` and `µM/min` are the same unit; `1,` is
+  read as 1; empty merged cells give no note.
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).
