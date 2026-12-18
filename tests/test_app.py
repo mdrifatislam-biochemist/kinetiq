@@ -59,7 +59,7 @@ def test_typed_data_runs_and_changed_settings_ask_for_rerun():
     s = [0.5, 1, 2, 5, 10, 20, 50]  # the template's substrate column; fill in the rates
     noise = [1.02, 0.97, 1.01, 0.99, 1.03, 0.98, 1.0]
     at.session_state["editor_kinetics"] = {
-        "edited_rows": {i: {"rate": 10 * x / (4 + x) * e} for i, (x, e) in enumerate(zip(s, noise))},
+        "edited_rows": {i: {"rate": 10 * x / (4 + x) * e} for i, (x, e) in enumerate(zip(s, noise, strict=True))},
         "added_rows": [], "deleted_rows": []}
     at.run()
     at.sidebar.button[0].click().run()
