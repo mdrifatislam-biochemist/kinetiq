@@ -1,5 +1,5 @@
 dataset,n,best_model,akaike_weight,expected,type_ok,constant,kinetiq,ci_low,ci_high,published,published_se,published_in_ci
-adh_wratten1963_fig3,22,competitive,0.7534396008751867,competitive,True,competitive:Ki,0.5976044042864087,0.5162349649575986,0.6957641977730378,0.61,0.05,True
-adh_wratten1963_fig1,22,mixed,0.9993768543088437,mixed or noncompetitive,True,mixed:Kiu,0.8485589398893788,0.5744440314401159,1.5456829349118166,0.67,0.12,True
-adh_wratten1963_fig2,18,noncompetitive,0.487452644124723,mixed or noncompetitive,True,mixed:Kiu,58.15626670395183,41.07277184925171,90.6565138524943,43.0,8.0,True
-adh_dickenson1978_fig7,32,mixed,0.9991994764363406,mixed or noncompetitive,True,,,,,,,
+adh_wratten1963_fig3,22,competitive,0.7534396008763069,competitive,True,competitive:Ki,0.5976044048957393,0.5162349648867643,0.6957641975904716,0.61,0.05,True
+adh_wratten1963_fig1,22,mixed,0.9993768543088439,mixed or noncompetitive,True,mixed:Kiu,0.8485589605131013,0.5744440316678555,1.5456829350907686,0.67,0.12,True
+adh_wratten1963_fig2,18,noncompetitive,0.48745264412473427,mixed or noncompetitive,True,mixed:Kiu,58.15626525083432,41.072771869276046,90.65651385652171,43.0,8.0,True
+adh_dickenson1978_fig7,32,mixed,0.999199476436341,mixed or noncompetitive,True,,,,,,,

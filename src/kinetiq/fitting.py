@@ -432,6 +432,24 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
 CI_METHODS = ("asymptotic", "profile", "bootstrap")
 
 
+def _column_scales(data: dict, model: Model) -> dict[str, float]:
+    """A power of ten near the typical size of each concentration and response column.
+
+    The data are divided by these before fitting, so the optimiser always works
+    with numbers of order 1, whatever the units: concentrations in mol/L
+    (1e-9 M) or rates in M/s would otherwise meet absolute tolerances and
+    step sizes meant for order-1 values, and stop short of the best fit.
+    The model equations are unchanged by such a rescaling (each constant
+    scales with its column), so the results are converted back exactly.
+    """
+    scales = {}
+    for column in (*model.variables, _response_column(model)):
+        values = np.abs(np.asarray(data[column], float))
+        values = values[np.isfinite(values) & (values > 0)]
+        scales[column] = 10.0 ** round(math.log10(float(np.median(values)))) if values.size else 1.0
+    return scales
+
+
 def fit(
     data,
     model: str | Model = "michaelis_menten",
@@ -508,12 +526,22 @@ def fit(
         dropped_blanks = int(blank.sum())
         if dropped_blanks:
             data = {c: a[~blank] for c, a in data.items()}
-    y = data[_response_column(model)]
-    n, k = len(y), len(model.params)
+    response = _response_column(model)
+    n, k = len(data[response]), len(model.params)
     if n <= k:
         raise ValueError(f"Need more than {k} data points to fit '{model.name}' (got {n}).")
 
-    start = model.guess(data) if p0 is None else list(p0)
+    # Fit on rescaled numbers (see _column_scales); everything is converted back below.
+    original = data
+    scales = _column_scales(data, model)
+    s_y = scales[response]
+    pscale = np.array([scales.get(model.units_like.get(p), 1.0) for p in model.params])
+    data = {c: (a / scales[c] if c in scales else a) for c, a in original.items()}
+    y = data[response]
+    if sigma is not None:
+        sigma = np.asarray(sigma, float) / s_y
+
+    start = model.guess(data) if p0 is None else list(np.asarray(p0, float) / pscale)
     weighting = "custom" if sigma is not None else weights
     try:
         if weights != "none":
@@ -533,10 +561,6 @@ def fit(
     stderr_arr = np.sqrt(np.clip(variances, 0, None))
     stderr_arr[~np.isfinite(variances) | unidentifiable] = np.nan
     params = dict(zip(model.params, map(float, popt), strict=True))
-    stderr = dict(zip(model.params, map(float, stderr_arr), strict=True))
-    tss = float(np.sum((y - y.mean()) ** 2))
-    r2 = 1 - rss / tss if tss > 0 else float("nan")
-    aic, aicc, bic = information_criteria(weighted_rss, n, k, sigma)
 
     # Confidence intervals
     samples = None
@@ -568,7 +592,8 @@ def fit(
         ci_method = "profile likelihood (F distribution)"
     else:
         t = stats.t.ppf(0.5 + confidence / 2, df=max(n - k, 1))
-        ci_values = {p: (params[p] - t * stderr[p], params[p] + t * stderr[p]) for p in model.params}
+        ci_values = {p: (params[p] - t * se, params[p] + t * se)
+                     for p, se in zip(model.params, stderr_arr, strict=True)}
         ci_method = "asymptotic (t distribution)"
         for i, p in enumerate(model.params):
             if model.lower[i] >= 0 and ci_values[p][0] < 0:
@@ -584,6 +609,24 @@ def fit(
         lo, hi = ci_values[p]
         if 0 < model.lower[i] < 1e-9 and 0 <= lo <= model.lower[i] * (1 + 1e-6):
             ci_values[p] = (0.0, hi)
+
+    # Back to the user's units.
+    data, y = original, original[response]
+    popt = popt * pscale
+    params = dict(zip(model.params, map(float, popt), strict=True))
+    stderr = dict(zip(model.params, map(float, stderr_arr * pscale), strict=True))
+    ci_values = {p: (float(ci_values[p][0] * f), float(ci_values[p][1] * f))
+                 for p, f in zip(model.params, pscale, strict=True)}
+    if samples is not None:
+        samples = samples * pscale
+    if sigma is not None:
+        sigma = sigma * s_y ** (WEIGHTINGS[weights] if weights != "none" else 1.0)
+    fitted = model.evaluate(data, popt)
+    rss = float(np.sum((y - fitted) ** 2))
+    weighted_rss = rss if sigma is None else float(np.sum(((y - fitted) / sigma) ** 2))
+    tss = float(np.sum((y - y.mean()) ** 2))
+    r2 = 1 - rss / tss if tss > 0 else float("nan")
+    aic, aicc, bic = information_criteria(weighted_rss, n, k, sigma)
 
     return FitResult(
         model=model, data=data, params=params, stderr=stderr, ci=ci_values, ci_method=ci_method,

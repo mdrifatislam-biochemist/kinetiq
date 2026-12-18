@@ -4,6 +4,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from click.testing import CliRunner
 
@@ -233,3 +234,32 @@ def test_relative_weighting_warns_when_plateau_reaches_zero():
     assert res.params["bottom"] < 0
     assert any("plateau of the curve is at or below zero" in w for w in res.warnings)
     assert not any("plateau" in w for w in fit(data, "dose_response").warnings)
+
+
+@pytest.mark.parametrize("ci", ["profile", "bootstrap"])
+@pytest.mark.parametrize("weights", ["none", "1/y2"])
+def test_results_do_not_depend_on_units(ci, weights):
+    """The same data in mol/L and in nmol/L give the same answer (QA review 3.1)."""
+    rng = np.random.default_rng(1)
+    dose = np.logspace(-11, -6, 10)
+    resp = 100 / (1 + dose / 1e-9) + rng.normal(0, 2, 10)
+    molar = fit(pd.DataFrame({"dose": dose, "response": resp}), "dose_response",
+                ci=ci, weights=weights, bootstrap=100, seed=3)
+    nano = fit(pd.DataFrame({"dose": dose * 1e9, "response": resp}), "dose_response",
+               ci=ci, weights=weights, bootstrap=100, seed=3)
+    assert molar.params["IC50"] * 1e9 == pytest.approx(nano.params["IC50"], rel=1e-6)
+    assert molar.params["top"] == pytest.approx(nano.params["top"], rel=1e-6)
+    for a, b in zip(molar.ci["IC50"], nano.ci["IC50"], strict=True):
+        assert a * 1e9 == pytest.approx(b, rel=1e-4)
+    assert molar.aicc == pytest.approx(nano.aicc, rel=1e-6)
+
+
+def test_tiny_rates_in_molar_per_second():
+    """Rates of order 1e-8 M/s fit as well as the same rates in nM/s."""
+    S = np.array([0.5, 1, 2, 4, 8, 16, 32, 64]) * 1e-6
+    v = 3e-8 * S / (5e-6 + S) * (1 + 0.02 * np.sin(np.arange(8)))
+    a = fit(pd.DataFrame({"substrate": S, "rate": v}), "michaelis_menten", ci="profile")
+    b = fit(pd.DataFrame({"substrate": S * 1e6, "rate": v * 1e9}), "michaelis_menten", ci="profile")
+    assert a.params["Km"] * 1e6 == pytest.approx(b.params["Km"], rel=1e-6)
+    assert a.params["Vmax"] * 1e9 == pytest.approx(b.params["Vmax"], rel=1e-6)
+    assert a.ci["Km"][1] * 1e6 == pytest.approx(b.ci["Km"][1], rel=1e-4)
