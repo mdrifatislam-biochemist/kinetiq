@@ -94,6 +94,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
   differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
   section in the README; complete docstrings for the public functions; Python 3.14 tested.
+- Tenth review (no problem found that changes a fitted number): changing a unit after pressing
+  Analyse now marks the results out of date; true minus signs for negative AICc values and report
+  numbers; the template hint disappears once a file is uploaded; the methods text uses readable
+  parameter names (Hill slope, Bottom); "far above the tested concentration" warnings give the unit.
 - Ninth review: the parameter box never hides a measured point or a curve. Corners that would cover
   a data point (marker size included) are ruled out before corners that touch a curve, and when no
   corner is empty (long units, many curves, an outlier in the corner) the box goes outside the plot,

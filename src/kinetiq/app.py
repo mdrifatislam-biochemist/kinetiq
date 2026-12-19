@@ -35,6 +35,7 @@ from .formatting import (
     percent,
     pretty_unit,
     short_list,
+    true_minus,
 )
 from .io import SYNONYMS, normalise_columns, read_data
 from .io import sheet_names as io_sheet_names
@@ -73,11 +74,6 @@ WEIGHTING_HELP = {
 }
 
 WEIGHTING_SHORT = {"none": "none", "1/y": "1/Y", "1/y2": "relative (1/Y²)", "custom": "your sigma values"}
-
-
-def true_minus(text: str) -> str:
-    """Typographic minus signs in numbers ('= -5.3' -> '= −5.3'), as in the figures and tables."""
-    return re.sub(r"(?<![\w.])-(?=\d)", "\u2212", text)
 
 
 CI_HELP = {
@@ -197,10 +193,9 @@ def data_input() -> pd.DataFrame | None:
         upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xlsm", "xls"],
                                           help="One measurement per row, with a header row naming the "
                                                "columns. Example below the panel.")
-        st.sidebar.caption("No file yet? Download a template under *How should my file look?* in the middle "
-                           "of the page, "
-                           "fill in your numbers in Excel and save it (as .xlsx or .csv).")
         if upload is None:
+            st.sidebar.caption("No file yet? Download a template under *How should my file look?* in the "
+                               "middle of the page, fill in your numbers in Excel and save it (as .xlsx or .csv).")
             return None
         sheet = None
         if Path(upload.name).suffix.lower() in {".xlsx", ".xlsm", ".xls"}:
@@ -410,8 +405,8 @@ def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
         "Model": comparison["model"].map(model_label),
         "Parameters": comparison["n_params"].map(_count),
         "R²": comparison["R2"].map(lambda v: f"{v:.4f}" if np.isfinite(v) else "—"),
-        "AICc": comparison["AICc"].map(lambda v: f"{v:.2f}" if np.isfinite(v) else "—"),
-        "ΔAICc": comparison["delta_AICc"].map(lambda v: f"{v:.2f}" if np.isfinite(v) else "—"),
+        "AICc": comparison["AICc"].map(lambda v: _fmt(v, "{:.2f}")),
+        "ΔAICc": comparison["delta_AICc"].map(lambda v: _fmt(v, "{:.2f}")),
         "Akaike weight": comparison["akaike_weight"].map(lambda v: f"{v:.3f}" if np.isfinite(v) else "—"),
         "Warnings": comparison["n_warnings"].map(_count),
     })
@@ -458,7 +453,7 @@ def build_downloads(results, comparison, units, source: str, command: str, seed=
 
 
 def _fmt(value: float, fmt: str) -> str:
-    return fmt.format(value) if np.isfinite(value) else "—"
+    return true_minus(fmt.format(value)) if np.isfinite(value) else "—"
 
 
 def show_results(results, comparison, units, files: dict[str, bytes], command: str):
@@ -613,7 +608,9 @@ def main():
         st.dataframe(df, width="stretch", height=240)
 
     cfg = settings(family)
-    signature = (source, pd.util.hash_pandas_object(df, index=False).sum(), repr(sorted(cfg.items())))
+    # Units belong to the signature too: they are printed in the figures, report and methods text.
+    signature = (source, pd.util.hash_pandas_object(df, index=False).sum(), repr(sorted(cfg.items())),
+                 repr(sorted(units.items())))
 
     if st.sidebar.button("Analyse", type="primary", width="stretch"):
         slow = {"bootstrap": " (bootstrap intervals can take a minute)",

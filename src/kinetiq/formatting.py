@@ -113,6 +113,11 @@ def param_label(name: str, html: bool = False, text: bool = False) -> str:
     return table.get(name, name)
 
 
+def true_minus(text: str) -> str:
+    """Typographic minus signs in numbers ('= -5.3' -> '= −5.3'); exponents like 1e-5 stay as they are."""
+    return re.sub(r"(?<![\w.])-(?=\d)", "\u2212", text)
+
+
 def short_list(items, limit: int = 10, quote: str = "") -> str:
     """'a, b, c' -- or the first ``limit`` items and 'and N more', so a list never floods a message."""
     items = [f"{quote}{i}{quote}" for i in items]

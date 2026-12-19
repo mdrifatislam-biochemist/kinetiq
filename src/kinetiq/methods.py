@@ -14,7 +14,7 @@ import numpy as np
 
 from . import __version__
 from .citation import DOI
-from .formatting import format_se, format_value, model_label, percent, pretty_unit
+from .formatting import format_se, format_value, model_label, param_label, percent, pretty_unit
 
 _WEIGHTING = {
     "none": "with equal weights",
@@ -61,19 +61,20 @@ def _parameter_list(res, units: dict) -> str:
         se = res.stderr[p]
         low, high = res.ci[p]
         column = res.model.units_like.get(p)
+        name = param_label(p, text=True)
         unit = f" {pretty_unit(units[column])}" if column and units.get(column) else ""
         if np.isfinite(se):
             lo, hi = _number(low, se), _number(high, se)
             sep = " to " if lo.startswith("−") or hi.startswith("−") else "–"
-            parts.append(f"{p} = {_number(value, se)} ± {format_se(se)}{unit} ({lo}{sep}{hi})")
+            parts.append(f"{name} = {_number(value, se)} ± {format_se(se)}{unit} ({lo}{sep}{hi})")
         elif np.isfinite(low) or np.isfinite(high):
             # No standard error, but the interval method may still bound it on one side.
             # Both bounds with the same rule (4 significant figures), not one rounded more than the other.
             lo, hi = _number(low, None), _number(high, None)
-            parts.append(f"{p} = {format_value(value, None)}{unit} (not well determined by the data; "
+            parts.append(f"{name} = {format_value(value, None)}{unit} (not well determined by the data; "
                          f"interval {lo} to {hi})")
         else:
-            parts.append(f"{p} = {format_value(value, None)}{unit} (not determined by the data)")
+            parts.append(f"{name} = {format_value(value, None)}{unit} (not determined by the data)")
     return "; ".join(parts)
 
 
@@ -151,7 +152,7 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
             sentences.append(f"None of the parameters could be determined from these data: "
                              f"{_parameter_list(best, units)}.")
     if best.params.get("hill_slope", 0) < 0 and "IC50" in best.params:
-        sentences.append("The fitted hill_slope is negative, so the response rises with the dose (bottom is the "
+        sentences.append("The fitted Hill slope is negative, so the response rises with the dose (Bottom is the "
                          "lower plateau) and IC50 is the concentration of half-maximal effect, usually called "
                          "EC50 for such curves.")
     if best.weighting in ("1/y", "1/y2"):

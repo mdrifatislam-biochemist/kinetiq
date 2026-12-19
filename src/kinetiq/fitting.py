@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, stats
 
-from .formatting import percent
+from .formatting import percent, pretty_unit
 from .models import Model, get_model
 
 __all__ = ["FitResult", "fit", "compare_models", "check_settings", "as_data_dict", "WEIGHTINGS",
@@ -477,9 +477,16 @@ def _blank_note(count: int, weighting: str) -> list[str]:
 
 
 def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
-                 fitted=None, sigma=None, weighting: str = "none", at_bound=None) -> list[str]:
+                 fitted=None, sigma=None, weighting: str = "none", at_bound=None,
+                 units: dict | None = None) -> list[str]:
     """Plain-language warnings about fits that should not be trusted blindly."""
     msgs = []
+
+    def unit(column: str) -> str:
+        """' nM' for a column with a known unit, else ''."""
+        text = pretty_unit(str((units or {}).get(column) or "")).strip()
+        return f" {text}" if text else ""
+
     n, k = len(data[_response_column(model)]), len(params)
     observed = data[_response_column(model)]
     shown = {"1/y": "1/Y", "1/y2": "1/Y²"}.get(weighting, weighting)
@@ -555,7 +562,8 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             top = float(np.max(data[column]))
             if top > 0 and v > 100 * top:
                 msgs.append(
-                    f"{p} ({v:.3g}) is far above the highest tested {column} concentration ({top:.3g}): "
+                    f"{p} ({v:.3g}{unit(column)}) is far above the highest tested {column} concentration "
+                    f"({top:.3g}{unit(column)}): "
                     f"the effect it describes is not detectable in these data, so a simpler model is "
                     f"probably more appropriate."
                 )
@@ -564,8 +572,8 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             top = float(np.max(data[column]))
             if 2 * top < v <= 100 * top:
                 msgs.append(
-                    f"Note: {p} ({v:.3g}) is {v / top:.1f} times the highest tested {column} "
-                    f"concentration ({top:.3g}). It is still determined by the data, but its upper "
+                    f"Note: {p} ({v:.3g}{unit(column)}) is {v / top:.1f} times the highest tested {column} "
+                    f"concentration ({top:.3g}{unit(column)}). It is still determined by the data, but its upper "
                     f"limit is uncertain; measuring at higher concentrations would narrow it."
                 )
         if at_bound is None:
@@ -581,8 +589,8 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             s_max = float(np.max(data["substrate"]))
             if params[p] > s_max:
                 msgs.append(
-                    f"{p} ({params[p]:.3g}) is above the highest substrate concentration "
-                    f"({s_max:.3g}); Vmax and {p} are extrapolated. Consider measuring at "
+                    f"{p} ({params[p]:.3g}{unit('substrate')}) is above the highest substrate concentration "
+                    f"({s_max:.3g}{unit('substrate')}); Vmax and {p} are extrapolated. Consider measuring at "
                     f"higher substrate concentrations (ideally up to 5-10 x {p})."
                 )
     if "IC50" in params and "dose" in data:
@@ -680,6 +688,7 @@ def fit(
     if ci == "bootstrap" and not bootstrap:
         bootstrap = 1000
 
+    units = dict(getattr(data, "attrs", {}).get("units") or {})  # from read_data, for the warnings
     raw = as_data_dict(data)
     _check_columns(raw, model)
     if sigma is not None:
@@ -840,7 +849,7 @@ def fit(
         confidence=confidence, rss=rss, r_squared=r2, n=n, aic=aic, aicc=aicc, bic=bic,
         bootstrap_samples=samples,
         warnings=_blank_note(dropped_blanks, weighting)
-        + _diagnostics(model, data, params, stderr, fitted, sigma, weighting, at_bound) + extra_notes,
+        + _diagnostics(model, data, params, stderr, fitted, sigma, weighting, at_bound, units) + extra_notes,
         weighting=weighting, sigma=sigma, weighted_rss=weighted_rss,
     )
 

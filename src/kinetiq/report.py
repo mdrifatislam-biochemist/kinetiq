@@ -21,7 +21,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from . import __version__
 from .citation import citation
 from .fitting import WEIGHTING_LABELS, FitResult
-from .formatting import format_se, format_value, model_label, param_label, percent, pretty_unit
+from .formatting import format_se, format_value, model_label, param_label, percent, pretty_unit, true_minus
 from .plotting import plot_fit
 
 __all__ = ["write_report"]
@@ -40,7 +40,7 @@ def _fmt_ci(value: float, se: float) -> str:
         return "—"
     if np.isinf(value):
         return "∞" if value > 0 else "−∞"
-    return format_value(value, se)
+    return true_minus(format_value(value, se))
 
 
 def unranked_note(comparison) -> str | None:
@@ -62,7 +62,7 @@ def _param_row(row, ci_cols, unit: str = "") -> dict:
     rel = row["rel_error_%"]
     return {
         "parameter": param_label(row.parameter, html=True),
-        "estimate": format_value(row.estimate, se),
+        "estimate": true_minus(format_value(row.estimate, se)),
         "std_error": format_se(se),
         "rel_error": f"{rel:.1f}%" if np.isfinite(rel) else "—",
         "ci_low": _fmt_ci(row[ci_cols[0]], se),
@@ -82,7 +82,7 @@ def _num(value, fmt: str = "%.4f") -> str:
         return "—"
     if isinstance(value, float) and np.isinf(value):
         return "∞" if value > 0 else "−∞"
-    return fmt % value
+    return true_minus(fmt % value)
 
 
 def _sha256(path) -> str | None:
@@ -136,7 +136,7 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
             "weighting": WEIGHTING_LABELS[r.weighting],
             "ci_label": f"{percent(r.confidence)}% CI",
             "params": [_param_row(row, ci_cols, _unit(r, row.parameter, units)) for _, row in frame.iterrows()],
-            "warnings": r.warnings,
+            "warnings": [true_minus(w) for w in r.warnings],
             "figure": _figure_base64(r, units),
         })
 
