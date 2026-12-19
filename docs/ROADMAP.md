@@ -1,5 +1,8 @@
 # Roadmap: from v0.1 to a JOSS publication
 
+**Current release: v0.3.0 (19 December 2026)**: Python package on PyPI, point-and-click app,
+Windows installer (unsigned) and Colab notebook; see `CHANGELOG.md`.
+
 This is the plan for turning kinetiq into a peer-reviewed publication in the
 [Journal of Open Source Software (JOSS)](https://joss.theoj.org). Tick items off as you go.
 
@@ -62,7 +65,10 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
       including unit conversion with the extinction coefficient (Beer–Lambert).
 - [ ] Blank/background subtraction and outlier flagging.
 - [x] Weighted fitting option in the command-line tool (`--weights 1/y` or `1/y2`).
-- [ ] Global fitting of several data sets sharing parameters.
+- [ ] Global fitting of several data sets sharing parameters (e.g. one Km, a separate Vmax per
+      experiment). Real need: the eight ONPG student groups in `validation/data/` differ mainly in
+      Vmax (135–209 µM/min), so pooling them inflates the scatter; fitting them separately gives
+      Km = 2.98 ± 0.62 mM (mean ± SD).
 - [x] Simple web app (Streamlit): `kinetiq app`. Also the Google Colab notebook.
 - [x] Windows installer (`kinetiq-<version>-windows-setup.exe`), built and tested on GitHub Actions.
 - [x] Test the Windows program on a real Windows laptop (built and checked there in the 15th review).

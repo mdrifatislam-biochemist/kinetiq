@@ -10,7 +10,7 @@ connection is needed after installing (only the links to the DOI and GitHub need
 ## For users
 
 1. Download `kinetiq-<version>-windows-setup.exe` from the
-   [Releases page](https://github.com/mdrifatislam-biochemist/kinetiq/releases) (under *Assets*).
+   [latest release](https://github.com/mdrifatislam-biochemist/kinetiq/releases/latest) (under *Assets*).
 2. Double-click it. No administrator password is needed: kinetiq is installed for your Windows
    account only (in `%LOCALAPPDATA%\Programs\kinetiq`).
 3. Start **kinetiq** from the Start menu or the desktop icon. The first start takes up to half a minute.

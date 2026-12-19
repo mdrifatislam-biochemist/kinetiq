@@ -99,7 +99,10 @@ TODO
        - Model choice by AICc and Akaike weights rather than R² or p-values.
        - Plain-language warnings and a self-contained HTML report with a data checksum
          (reproducibility) versus a richer but harder interface.
-       - Command line + Colab notebook for non-programmers, Python API for programmers. -->
+       - One set of calculations behind four interfaces: a point-and-click app (also as a Windows
+         program that needs no Python and works offline), a Colab notebook, the command line, and
+         the Python API. The app shows the equivalent command, and every output records the settings.
+       - Publication outputs: 600-dpi PNG, PDF and SVG figures and a generated Methods paragraph. -->
 
 TODO
 
@@ -107,7 +110,8 @@ TODO
 
 <!-- JOSS: EVIDENCE of use, not plans. "Aspirational statements about future use are not
      sufficient." At minimum, use by the developer in research.
-     What you have now (credible significance): the validation below, PyPI, Zenodo DOI, tests.
+     What you have now (credible significance): the validation below, PyPI and Windows releases
+     (v0.3.0, 19 Dec 2026), Zenodo DOI, tests.
      What you still need (realised impact), any of:
        - kinetiq used on real data in your own research (thesis, lab project, poster, preprint);
        - another lab or student using it (an issue they opened, an email, a thesis that cites it);

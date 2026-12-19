@@ -46,7 +46,7 @@ the numbers in), choose the settings, press **Analyse**, and download the report
 figures (600-dpi PNG, PDF, SVG) and a ready-to-adapt Methods paragraph.
 
 **Windows, no Python needed** (64-bit Windows 10 or 11): download `kinetiq-<version>-windows-setup.exe`
-from the [Releases page](https://github.com/mdrifatislam-biochemist/kinetiq/releases), install it, and start
+from the [latest release](https://github.com/mdrifatislam-biochemist/kinetiq/releases/latest), install it, and start
 kinetiq from the Start menu. It works offline: nothing is uploaded, and no internet connection is needed
 after installing. See [docs/WINDOWS.md](docs/WINDOWS.md), including what to do about the
 "Windows protected your PC" message.
