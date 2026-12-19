@@ -48,8 +48,9 @@ def test_2_app_shows_the_other_sheet_hint(tmp_path):
 
     at = AppTest.from_string(
         "import kinetiq.app as app\n"
+        "original = app.data_input\n"
         f"app.data_input = lambda: app.read_data({str(path)!r})\n"
-        "app.main()\n").run(timeout=60)
+        "try:\n    app.main()\nfinally:\n    app.data_input = original\n").run(timeout=60)
     shown = " ".join(e.value for e in [*at.info, *at.error, *at.warning])
     assert "Kinetics Data" in shown
 

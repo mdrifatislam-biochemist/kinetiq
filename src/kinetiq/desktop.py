@@ -7,7 +7,8 @@ Windows 10 and 11). Closing the window stops the server. Nothing leaves the
 computer: the server only listens on 127.0.0.1.
 
 The window appears at once with a "Starting…" page and shows the app as soon
-as the server is ready. Only one copy runs at a time. If no native window can
+as the server is ready. On Windows only one copy runs at a time (a second
+launch shows a message instead). If no native window can
 be created, the app opens in the default browser instead, and a small message
 box stays open as the way to close kinetiq.
 
@@ -56,15 +57,29 @@ def log_dir() -> Path:
     return path
 
 
+LOG_LIMIT = 2_000_000  # bytes; a larger log is moved to <name>.old.log when kinetiq starts
+
+
 def _open_log(name: str):
-    """A log file for this process; a second copy of kinetiq gets its own file."""
+    """A log file for this process.
+
+    Logs are appended to, never emptied, so a second copy of kinetiq (or ``--self-test``) cannot
+    wipe the log of one that is still running. Each run starts with a header line.
+    """
+    path = log_dir() / f"{name}.log"
     try:
-        return open(log_dir() / f"{name}.log", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
+        if path.exists() and path.stat().st_size > LOG_LIMIT:
+            path.replace(path.with_name(f"{name}.old.log"))  # fails harmlessly if the file is in use
     except OSError:
+        pass
+    for target in (path, path.with_name(f"{name}-{os.getpid()}.log")):
         try:
-            return open(log_dir() / f"{name}-{os.getpid()}.log", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
+            handle = open(target, "a", encoding="utf-8", buffering=1)  # noqa: SIM115
         except OSError:
-            return open(os.devnull, "w")  # noqa: SIM115
+            continue
+        handle.write(f"===== {time.strftime('%Y-%m-%d %H:%M:%S')} (process {os.getpid()}) =====\n")
+        return handle
+    return open(os.devnull, "w")  # noqa: SIM115
 
 
 def _redirect_output(name: str) -> None:

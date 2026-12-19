@@ -49,34 +49,60 @@ def _label(name: str, units: dict | None) -> str:
 MINUS = "\u2212"
 
 
-def _place_box(fig, ax, box, corners) -> None:
-    """Move ``box`` to the first of ``corners`` that covers the fewest plotted points."""
-    ax.get_xlim(), ax.get_ylim()  # settle the automatic axis limits before converting coordinates
-    points = np.vstack([np.column_stack(line.get_data()).astype(float) for line in ax.get_lines()])
+def _hidden(extent, pad, points, radius) -> int:
+    """How many of ``points`` (display coordinates) would be covered by ``extent`` grown by ``pad``."""
+    grow = pad + radius
+    return int(np.sum((points[:, 0] >= extent.x0 - grow) & (points[:, 0] <= extent.x1 + grow)
+                      & (points[:, 1] >= extent.y0 - grow) & (points[:, 1] <= extent.y1 + grow)))
+
+
+def _shown(ax, lines) -> np.ndarray:
+    if not lines:
+        return np.empty((0, 2))
+    points = np.vstack([np.column_stack(line.get_data()).astype(float) for line in lines])
     with np.errstate(invalid="ignore", divide="ignore"):
         shown = ax.transData.transform(points)
-    shown = shown[np.all(np.isfinite(shown), axis=1)]
-    best, fewest = corners[0], None
+    return shown[np.all(np.isfinite(shown), axis=1)]
+
+
+def _place_box(fig, ax, box, corners, legend=None) -> str:
+    """Put ``box`` in the first of ``corners`` that covers nothing, else outside the plot.
+
+    Measured points count before curve points: a corner that hides a data point (an outlier,
+    say) is never chosen over one that only touches a curve. If every corner would cover a data
+    point or a curve, the box goes outside the plot on the right (below the legend, if there is
+    one), where it cannot hide anything. Returns the corner used, or ``"outside"``.
+    """
+    ax.get_xlim(), ax.get_ylim()  # settle the automatic axis limits before converting coordinates
+    lines = ax.get_lines()
+    markers = [line for line in lines if line.get_linestyle() in ("None", "none", "", " ")]
+    curves = [line for line in lines if line not in markers]
+    data, curve = _shown(ax, markers), _shown(ax, curves)
     renderer = fig.canvas.get_renderer()
+    radius = max((line.get_markersize() for line in markers), default=0) / 2 * fig.dpi / 72
+    pad = 0.03 * ax.get_window_extent(renderer).width
     for corner in corners:
         x, y, ha, va = corner
         box.set_position((x, y))
         box.set_ha(ha)
         box.set_va(va)
         box.draw(renderer)  # updates the frame around the text
-        # A small margin, so the box does not sit right against a point or the curve.
         extent = box.get_bbox_patch().get_window_extent(renderer)
-        pad = 0.03 * ax.get_window_extent(renderer).width
-        hidden = int(np.sum((shown[:, 0] >= extent.x0 - pad) & (shown[:, 0] <= extent.x1 + pad)
-                            & (shown[:, 1] >= extent.y0 - pad) & (shown[:, 1] <= extent.y1 + pad)))
-        if fewest is None or hidden < fewest:
-            best, fewest = corner, hidden
-        if hidden == 0:
-            break
-    x, y, ha, va = best
-    box.set_position((x, y))
-    box.set_ha(ha)
-    box.set_va(va)
+        if _hidden(extent, pad, data, radius) == 0 and _hidden(extent, pad, curve, 0) == 0:
+            return f"{va}-{ha}"
+    y = 1.0
+    if legend is not None:
+        below = legend.get_window_extent(renderer).transformed(ax.transAxes.inverted())
+        y = below.y0 - 0.04
+    box.set_position((1.02, y))
+    box.set_ha("left")
+    box.set_va("top")
+    return "outside"
+
+
+#: Above this many points, data markers in PDF/SVG files are stored as an image (the curve, axes
+#: and text stay vector), so a figure of a very large data set stays small and quick to open.
+RASTER_POINTS = 2000
 
 
 def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict | None = None,
@@ -123,19 +149,26 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
     if weighted:
         # Weighted residuals are what should look like random scatter.
         residuals = residuals / result.sigma * float(np.sqrt(np.mean(result.sigma**2)))
+    raster = len(x) > RASTER_POINTS
+    legend = None
     if "inhibitor" in model.variables:
         levels = np.unique(data["inhibitor"])
-        for i, level in enumerate(levels):
-            color = PALETTE[i % len(PALETTE)] if len(levels) <= len(PALETTE) else None
+        if len(levels) <= len(PALETTE):
+            colors = PALETTE[:len(levels)]
+        else:  # many levels: an ordered colour scale, so no two levels share a colour
+            colors = [matplotlib.colors.to_hex(c) for c in matplotlib.colormaps["viridis"](
+                np.linspace(0, 0.88, len(levels)))]
+        for level, color in zip(levels, colors, strict=True):
             mask = data["inhibitor"] == level
             lbl = f"{level:g} {pretty_unit((units or {}).get('inhibitor', ''))}".strip()
             ax.plot(grid, model.func(grid, np.full_like(grid, level), *result.params.values()),
                     color=color, linewidth=2, label=lbl)
-            ax.plot(x[mask], y[mask], "o", color=color, markersize=6, markeredgecolor="white", markeredgewidth=1)
+            ax.plot(x[mask], y[mask], "o", color=color, markersize=6, markeredgecolor="white", markeredgewidth=1,
+                    rasterized=raster)
             axr.plot(x[mask], residuals[mask], "o", color=color, markersize=5,
-                     markeredgecolor="white", markeredgewidth=0.8)
+                     markeredgecolor="white", markeredgewidth=0.8, rasterized=raster)
         # Outside the plot, on the right: never on top of the curves or the parameter box.
-        leg = ax.legend(title=_label("inhibitor", units), frameon=False, fontsize=9, title_fontsize=9,
+        leg = legend = ax.legend(title=_label("inhibitor", units), frameon=False, fontsize=9, title_fontsize=9,
                         loc="upper left", bbox_to_anchor=(1.01, 1.0), borderaxespad=0.0)
         for t in leg.get_texts():
             t.set_color(TEXT)
@@ -143,9 +176,10 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
         color = PALETTE[0]
         shown = x > 0 if log_x else np.ones_like(x, bool)
         ax.plot(grid, model.func(grid, *result.params.values()), color=color, linewidth=2)
-        ax.plot(x[shown], y[shown], "o", color=color, markersize=6, markeredgecolor="white", markeredgewidth=1)
+        ax.plot(x[shown], y[shown], "o", color=color, markersize=6, markeredgecolor="white", markeredgewidth=1,
+                rasterized=raster)
         axr.plot(x[shown], residuals[shown], "o", color=color, markersize=5,
-                 markeredgecolor="white", markeredgewidth=0.8)
+                 markeredgecolor="white", markeredgewidth=0.8, rasterized=raster)
 
     if log_x:
         ax.set_xscale("log")
@@ -181,7 +215,7 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
                (0.98, 0.96, "right", "top"), (0.02, 0.96, "left", "top")]
     if falling:
         corners[0], corners[1] = corners[1], corners[0]
-    _place_box(fig, ax, box, corners)
+    _place_box(fig, ax, box, corners, legend)
 
     ax.set_title(title or model_label(model.name), color=TEXT, loc="left", fontsize=11)
     fig.align_ylabels([ax, axr])

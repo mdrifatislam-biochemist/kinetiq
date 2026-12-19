@@ -120,7 +120,7 @@ the mechanism used to simulate the data. In addition, `kinetiq` was compared wit
 [@rcore] on 15 published experimental datasets, including the Puromycin data
 [@batesandwatts1988], β-galactosidase kinetics, and a ryegrass dose-response experiment
 [@inderjit2002]. Parameter estimates agreed to within a relative difference of
-$1.3 \times 10^{-4}$ and standard errors to within $1.6 \times 10^{-4}$ (\autoref{fig:validation}). For Michaelis–Menten data the
+$1.4 \times 10^{-4}$ and standard errors to within $1.7 \times 10^{-4}$ (\autoref{fig:validation}). For Michaelis–Menten data the
 profile-likelihood interval of $K_m$ can be computed exactly; `kinetiq`'s profile intervals match
 it to $10^{-8}$ on 14 datasets, whereas R's `confint()` deviates by up to 1.3% and fails on a
 dataset containing a transcription error. On published product-inhibition data for yeast alcohol

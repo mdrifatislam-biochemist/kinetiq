@@ -119,4 +119,5 @@ def test_second_log_file_when_first_is_taken(monkeypatch, tmp_path):
     second.write("y")
     first.close()
     second.close()
-    assert (tmp_path / "kinetiq" / "logs" / "kinetiq.log").exists()
+    text = (tmp_path / "kinetiq" / "logs" / "kinetiq.log").read_text(encoding="utf-8")
+    assert "x" in text and "y" in text  # the second copy must not empty the first one's log

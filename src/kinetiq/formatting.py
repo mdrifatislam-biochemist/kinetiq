@@ -81,6 +81,24 @@ _PARAM_HTML = {
     "n": "n<sub>H</sub>", "IC50": "IC<sub>50</sub>", "hill_slope": "Hill slope",
     "bottom": "Bottom", "top": "Top",
 }
+_PARAM_TEXT = {
+    "Vmax": "Vmax", "Km": "Km", "K_half": "K0.5", "Ksi": "Ksi", "Ki": "Ki", "Kiu": "Kiu",
+    "n": "nH", "IC50": "IC50", "hill_slope": "Hill slope", "bottom": "Bottom", "top": "Top",
+}
+#: One-line meaning of each parameter, for readers without kinetics training.
+PARAM_MEANING = {
+    "Vmax": "the maximum rate, reached when the enzyme is saturated with substrate",
+    "Km": "the substrate concentration that gives half the maximum rate",
+    "K_half": "the substrate concentration that gives half the maximum rate",
+    "n": "the Hill coefficient: above 1 means cooperative binding, 1 means none",
+    "Ksi": "how strongly excess substrate inhibits (a lower value means stronger inhibition)",
+    "Ki": "how tightly the inhibitor binds the free enzyme (a lower value means a stronger inhibitor)",
+    "Kiu": "how tightly the inhibitor binds the enzyme–substrate complex (lower means stronger)",
+    "IC50": "the concentration halfway between the two plateaus (IC50 or EC50)",
+    "hill_slope": "how steep the curve is",
+    "bottom": "the lower plateau of the curve",
+    "top": "the upper plateau of the curve",
+}
 _MODEL_NAMES = {
     "michaelis_menten": "Michaelis–Menten", "hill": "Hill (cooperative)",
     "substrate_inhibition": "Substrate inhibition", "competitive": "Competitive inhibition",
@@ -89,9 +107,18 @@ _MODEL_NAMES = {
 }
 
 
-def param_label(name: str, html: bool = False) -> str:
-    """Display name of a parameter: matplotlib mathtext, or HTML if ``html``."""
-    return (_PARAM_HTML if html else _PARAM_MATHTEXT).get(name, name)
+def param_label(name: str, html: bool = False, text: bool = False) -> str:
+    """Display name of a parameter: matplotlib mathtext, HTML if ``html``, plain text if ``text``."""
+    table = _PARAM_TEXT if text else _PARAM_HTML if html else _PARAM_MATHTEXT
+    return table.get(name, name)
+
+
+def short_list(items, limit: int = 10, quote: str = "") -> str:
+    """'a, b, c' -- or the first ``limit`` items and 'and N more', so a list never floods a message."""
+    items = [f"{quote}{i}{quote}" for i in items]
+    if len(items) <= limit:
+        return ", ".join(items)
+    return ", ".join(items[:limit]) + f" and {len(items) - limit} more"
 
 
 def percent(fraction: float) -> str:

@@ -39,7 +39,7 @@ def test_2_3_validation_numbers_in_the_docs_match_the_results():
     assert comp["estimate_rel_diff"].max() < 1.35e-4 and comp["std_error_rel_diff"].max() < 1.65e-4
     readme = (ROOT / "validation" / "README.md").read_text(encoding="utf-8")
     paper = (ROOT / "paper" / "paper.md").read_text(encoding="utf-8")
-    assert "1.6 × 10⁻⁴" in readme and "1.6 \\times 10^{-4}" in paper
+    assert "1.7 × 10⁻⁴" in readme and "1.7 \\times 10^{-4}" in paper
     assert "except the lower bound of `bottom`" in readme
 
 

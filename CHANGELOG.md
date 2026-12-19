@@ -94,6 +94,19 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
   differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
   section in the README; complete docstrings for the public functions; Python 3.14 tested.
+- Ninth review: the parameter box never hides a measured point or a curve. Corners that would cover
+  a data point (marker size included) are ruled out before corners that touch a curve, and when no
+  corner is empty (long units, many curves, an outlier in the corner) the box goes outside the plot,
+  below the legend. More than 8 inhibitor levels get an ordered colour scale instead of repeated
+  colours. With more than 2,000 points, the markers in PDF/SVG files are stored as a 300 dpi image
+  (50,000 points: 0.4 MB instead of 12 MB per SVG). Logs are appended to (moved aside above 2 MB),
+  so a second copy of kinetiq or `--self-test` no longer empties a running copy's log. Long column
+  lists in messages are shortened ("and 190 more"). App: separate substrate and inhibitor units for
+  typed inhibition data; a note when typed rows with an empty cell are left out; readable
+  parameter names (Hill slope, K0.5) with a one-line meaning of each; weighting in the fit caption;
+  AICc and ΔAICc explained; help texts on every setting; typographic minus signs in warnings; the
+  spinner names the slow step only when there is one. Docs: the validation maxima are now upper
+  bounds (1.4 × 10⁻⁴ and 1.7 × 10⁻⁴). Tests no longer leak replaced app functions into later tests.
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).

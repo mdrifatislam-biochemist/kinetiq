@@ -26,7 +26,16 @@ import streamlit as st
 from . import __version__
 from .citation import AUTHOR, DOI, citation
 from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
-from .formatting import format_se, format_value, model_label, percent, pretty_unit
+from .formatting import (
+    PARAM_MEANING,
+    format_se,
+    format_value,
+    model_label,
+    param_label,
+    percent,
+    pretty_unit,
+    short_list,
+)
 from .io import SYNONYMS, normalise_columns, read_data
 from .io import sheet_names as io_sheet_names
 from .methods import methods_text
@@ -62,6 +71,14 @@ WEIGHTING_HELP = {
             "e.g. ±5%. Common for plate-reader data where scatter grows with the signal.",
     "1/y": "1/Y: the variance grows in proportion to the measured value (between the two other choices).",
 }
+
+WEIGHTING_SHORT = {"none": "none", "1/y": "1/Y", "1/y2": "relative (1/Y²)", "custom": "your sigma values"}
+
+
+def true_minus(text: str) -> str:
+    """Typographic minus signs in numbers ('= -5.3' -> '= −5.3'), as in the figures and tables."""
+    return re.sub(r"(?<![\w.])-(?=\d)", "\u2212", text)
+
 
 CI_HELP = {
     "asymptotic": "Asymptotic: fast, estimate ± t × standard error. Fine for well-determined parameters.",
@@ -177,8 +194,11 @@ def data_input() -> pd.DataFrame | None:
                             label_visibility="collapsed", key="data_mode")
 
     if mode == "Upload a file":
-        upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xlsm", "xls"])
-        st.sidebar.caption("No file yet? Download a template under *How should my file look?* on the right, "
+        upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xlsm", "xls"],
+                                          help="One measurement per row, with a header row naming the "
+                                               "columns. Example below the panel.")
+        st.sidebar.caption("No file yet? Download a template under *How should my file look?* in the middle "
+                           "of the page, "
                            "fill in your numbers in Excel and save it (as .xlsx or .csv).")
         if upload is None:
             return None
@@ -186,11 +206,12 @@ def data_input() -> pd.DataFrame | None:
         if Path(upload.name).suffix.lower() in {".xlsx", ".xlsm", ".xls"}:
             sheets = sheet_names(upload.name, upload.getvalue())
             if len(sheets) > 1:
-                sheet = st.sidebar.selectbox("Sheet", sheets)
+                sheet = st.sidebar.selectbox("Sheet", sheets, help="The Excel sheet that holds your measurements.")
         return _read_upload(upload, sheet)
 
     if mode == "Try an example":
-        label = st.sidebar.selectbox("Example data set", list(EXAMPLES))
+        label = st.sidebar.selectbox("Example data set", list(EXAMPLES),
+                                     help="Real or realistic data, to see what kinetiq does before using your own.")
         filename, folder, note = EXAMPLES[label]
         st.sidebar.caption(note)
         path = example_path(filename, folder)
@@ -200,18 +221,33 @@ def data_input() -> pd.DataFrame | None:
                                    help="See how a kinetiq data file is laid out.")
         return df
 
-    family = st.sidebar.selectbox("Experiment type", list(FAMILY_LABELS), format_func=FAMILY_LABELS.get)
-    conc_unit = st.sidebar.text_input("Concentration unit", "uM")
-    signal_unit = st.sidebar.text_input("Rate / response unit", "nmol/min" if family != "dose-response" else "%")
+    family = st.sidebar.selectbox("Experiment type", list(FAMILY_LABELS), format_func=FAMILY_LABELS.get,
+                                  help="What you measured. This sets the columns of the table and the models "
+                                       "kinetiq can fit.")
+    unit_help = "Shown on the figure axes and next to the results, e.g. uM, mM, nM. Write u for µ."
+    if family == "inhibition":
+        units = {"substrate": st.sidebar.text_input("Substrate unit", "uM", help=unit_help),
+                 "inhibitor": st.sidebar.text_input("Inhibitor unit", "uM", help=unit_help)}
+    else:
+        conc = st.sidebar.text_input("Concentration unit", "uM", help=unit_help)
+        units = {"substrate": conc, "dose": conc}
+    units["rate"] = units["response"] = st.sidebar.text_input(
+        "Rate / response unit", "nmol/min" if family != "dose-response" else "%",
+        help="The unit of what you measured, e.g. nmol/min, µmol/min/mg, % activity.")
     section(None, "Type or paste your data")
     st.caption("One measurement per row; repeat a concentration for replicates. Paste from Excel with "
                "Ctrl+V into the first cell. Add rows at the bottom of the table.")
     table = st.data_editor(TEMPLATES[family], num_rows="dynamic", width="stretch", key=f"editor_{family}")
-    table = table.dropna(how="any")
+    started = table.notna().any(axis=1)
+    complete = table.notna().all(axis=1)
+    skipped = int((started & ~complete).sum())
+    table = table[complete]
     if len(table) == 0:
         return None
-    rename = {c: f"{c} ({conc_unit if c in ('substrate', 'inhibitor', 'dose') else signal_unit})"
-              for c in table.columns}
+    if skipped:
+        st.caption(f"{skipped} row{'s' if skipped > 1 else ''} with an empty cell "
+                   f"{'are' if skipped > 1 else 'is'} left out of the analysis.")
+    rename = {c: f"{c} ({units[c]})" if units.get(c, "").strip() else c for c in table.columns}
     df = normalise_columns(table.rename(columns=rename).astype(float))
     df.attrs["source"] = "your_data.csv"
     return df
@@ -233,7 +269,7 @@ def check_columns(df: pd.DataFrame) -> str | None:
     return ("kinetiq could not find the columns it needs. Name them for example `substrate (uM)` and "
             "`rate (nmol/min)` (add `inhibitor (uM)` for inhibition), or `concentration` and `response` "
             f"for dose-response. Recognised names — {names}. Columns found: "
-            + ", ".join(f"`{c}`" for c in df.columns))
+            + (short_list(df.columns, quote="`") or "none"))
 
 
 # ---------------------------------------------------------------------------
@@ -250,19 +286,29 @@ def settings(family: str) -> dict:
     if model != "compare":
         st.sidebar.caption(f"`{MODELS[model].description.partition(': ')[2]}`")
 
-    weights = st.sidebar.radio("Weighting", list(WEIGHTINGS), format_func=lambda w: {
-        "none": "None (equal weights)", "1/y2": "Relative, 1/Y²", "1/y": "1/Y"}[w])
+    weights = st.sidebar.radio(
+        "Weighting", list(WEIGHTINGS), format_func=lambda w: {
+            "none": "None (equal weights)", "1/y2": "Relative, 1/Y²", "1/y": "In between, 1/Y"}[w],
+        help="How much each point counts. If your repeats scatter more at high values than at low "
+             "values, choose Relative. Not sure? Keep None.")
     st.sidebar.caption(WEIGHTING_HELP[weights])
 
-    ci = st.sidebar.radio("Confidence intervals", list(CI_METHODS), format_func=str.capitalize)
+    ci = st.sidebar.radio("Confidence intervals", list(CI_METHODS), format_func=str.capitalize,
+                          help="The range in which each true parameter value probably lies. All three "
+                               "methods give the same best-fit values; they differ only in this range.")
     st.sidebar.caption(CI_HELP[ci])
     bootstrap, seed = 0, None
     if ci == "bootstrap":
-        bootstrap = st.sidebar.select_slider("Resamples", [200, 500, 1000, 2000, 5000], value=1000)
+        bootstrap = st.sidebar.select_slider(
+            "Resamples", [200, 500, 1000, 2000, 5000], value=1000,
+            help="How many simulated data sets to fit. More gives steadier intervals but takes longer; "
+                 "1000 is usual.")
         seed = int(st.sidebar.number_input("Random seed", min_value=0, value=1, step=1,
                                            help="The same seed gives exactly the same intervals."))
     confidence = st.sidebar.select_slider("Confidence level", [0.90, 0.95, 0.99], value=0.95,
-                                          format_func=lambda c: f"{c:.0%}")
+                                          format_func=lambda c: f"{c:.0%}",
+                                          help="95% is the usual choice in biology papers. A higher level "
+                                               "gives wider intervals.")
     models = MODEL_FAMILIES[family] if model == "compare" else [model]
     return dict(models=models, weights=weights, ci=ci, bootstrap=bootstrap, seed=seed, confidence=confidence)
 
@@ -323,7 +369,7 @@ def parameter_table(res, units: dict) -> pd.DataFrame:
         column = res.model.units_like.get(p)
         unit = pretty_unit(units.get(column, "")) if column else ""
         rows.append({
-            "Parameter": p,
+            "Parameter": param_label(p, text=True),
             "Estimate": format_value(value, se).replace("-", "−"),
             "Std. error": format_se(se) if np.isfinite(se) else "not determined",
             f"{percent(res.confidence)}% CI": "not determined" if np.isnan(low) and np.isnan(high)
@@ -391,7 +437,8 @@ def build_downloads(results, comparison, units, source: str, command: str, seed=
             name = res.model.name
             fig = plot_fit(res, out / f"{name}.png", units=units)
             files[f"{name}.png"] = (out / f"{name}.png").read_bytes()
-            for suffix, kwargs in ((".pdf", {}), (".svg", {}), ("_600dpi.png", {"dpi": 600})):
+            # dpi matters for PDF/SVG only when the markers of a very large data set are stored as an image.
+            for suffix, kwargs in ((".pdf", {"dpi": 300}), (".svg", {"dpi": 300}), ("_600dpi.png", {"dpi": 600})):
                 target = out / f"{name}{suffix}"
                 fig.savefig(target, bbox_inches="tight", facecolor="white", **kwargs)
                 files[f"figures/{name}{suffix}"] = target.read_bytes()
@@ -438,7 +485,9 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                     f"Measuring at more {what} would help.")
         with st.expander("Model comparison table", expanded=True):
             st.dataframe(comparison_table(comparison), hide_index=True, width="stretch")
-            st.caption("Lower AICc is better. ΔAICc above ~10 means a model is clearly worse.")
+            st.caption("AICc scores how well a model fits, with a penalty for extra parameters: lower is "
+                       "better. ΔAICc is the difference from the best model: below 2, the models are hard to "
+                       "tell apart; above 10, the model is clearly worse.")
     else:
         tiles([("Model", model_label(top.model.name)), ("R²", _fmt(top.r_squared, "{:.4f}")),
                ("Data points", str(top.n)), ("Warnings", str(len(top.warnings)))])
@@ -454,9 +503,11 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                 st.dataframe(parameter_table(res, units), hide_index=True, width="stretch")
                 st.caption(f"n = {res.n} points · R² = {_fmt(res.r_squared, '{:.4f}')} · "
                            f"AICc = {_fmt(res.aicc, '{:.2f}')} · "
-                           f"intervals: {res.ci_method}")
+                           f"weighting: {WEIGHTING_SHORT[res.weighting]} · intervals: {res.ci_method}")
+                st.caption(" ".join(f"**{param_label(p, text=True)}**: {PARAM_MEANING[p]}."
+                                    for p in res.params if p in PARAM_MEANING))
                 for w in res.warnings:
-                    st.warning(w)
+                    st.warning(true_minus(w))
                 if not res.warnings:
                     st.caption("No warnings: nothing unusual was detected in this fit.")
             with right:
@@ -481,7 +532,8 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                        width="stretch",
                        help="Open in a browser; print to PDF if needed. Contains everything above.")
     c2.download_button("Parameters (CSV)", files["parameters.csv"], "parameters.csv", "text/csv",
-                       width="stretch")
+                       width="stretch",
+                       help="The table of fitted values, standard errors and intervals, to open in Excel.")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, content in files.items():
@@ -495,8 +547,11 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
         st.code(files["methods.txt"].decode().strip(), language=None, wrap_lines=True)
     with st.expander("Repeat this analysis with the command-line tool"):
         st.code(command, language="bash")
-        st.caption("Gives exactly the same numbers. Install with `pip install kinetiq`."
-                   + (" Save the typed data as your_data.csv first." if "your_data.csv" in command else ""))
+        example = next((f for f, _, _ in EXAMPLES.values() if f in command.split()), None)
+        st.caption("Optional, for users of the command line: gives exactly the same numbers. Install with "
+                   "`pip install kinetiq`, then run this in the folder that holds the data file."
+                   + (" Save the typed data as your_data.csv first." if "your_data.csv" in command else "")
+                   + (f" Get {example} with **Download this file** in the panel on the left." if example else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -561,7 +616,9 @@ def main():
     signature = (source, pd.util.hash_pandas_object(df, index=False).sum(), repr(sorted(cfg.items())))
 
     if st.sidebar.button("Analyse", type="primary", width="stretch"):
-        with st.spinner("Fitting… (bootstrap and profile intervals can take a little while)"):
+        slow = {"bootstrap": " (bootstrap intervals can take a minute)",
+                "profile": " (profile intervals can take a little while)"}.get(cfg["ci"], "")
+        with st.spinner(f"Fitting…{slow}"):
             try:
                 results, comparison = run_analysis(df, cfg)
                 command = equivalent_command(source, cfg, df.attrs.get("sheet"))

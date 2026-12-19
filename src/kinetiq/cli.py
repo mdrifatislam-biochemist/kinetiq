@@ -25,6 +25,7 @@ import pandas as pd
 from . import __version__
 from .citation import AUTHOR, bibtex, citation
 from .fitting import CI_METHODS, WEIGHTINGS, check_settings, compare_models, fit
+from .formatting import short_list
 from .io import read_data
 from .models import MODEL_FAMILIES, MODELS, get_model
 from .plotting import plot_fit
@@ -171,7 +172,7 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
         if not ({"substrate", "rate"} <= set(df.columns) or {"dose", "response"} <= set(df.columns)):
             raise click.ClickException(
                 "kinetiq could not find the columns it needs (columns found: "
-                f"{', '.join(map(str, df.columns)) or 'none'}). Name them for example 'substrate (uM)' and "
+                f"{short_list(map(str, df.columns)) or 'none'}). Name them for example 'substrate (uM)' and "
                 "'rate (nmol/min)' (add 'inhibitor (uM)' for inhibition), or 'concentration' and 'response' "
                 "for dose-response.")
         family = _auto_family(df)
