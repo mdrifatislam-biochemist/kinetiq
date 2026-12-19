@@ -115,7 +115,7 @@ def test_publication_files_and_methods_text():
     at.sidebar.selectbox[0].set_value(next(k for k in EXAMPLES if "Competitive" in k)).run()
     at.sidebar.button[0].click().run()
     labels = [b.label for b in at.get("download_button")]
-    for label in ("PNG, 600 dpi", "PDF (vector)", "SVG (vector)"):
+    for label in ("PNG", "PDF", "SVG"):
         assert label in labels
     methods = next(c.value for c in at.code if "were analysed with kinetiq" in c.value)
     assert "competitive inhibition model had the lowest AICc" in methods

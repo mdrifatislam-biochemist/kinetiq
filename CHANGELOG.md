@@ -94,6 +94,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
   differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
   section in the README; complete docstrings for the public functions; Python 3.14 tested.
+- Windows program check (verdict GO): an empty concentration is reported even next to an
+  unreadable one; rows with no measured rate are not counted as inhibitor controls; shorter
+  figure download labels (PNG, PDF, SVG) so they fit on small laptop screens.
 - Final release check (verdict GO; these only improve the notes): Excel errors such as #N/A at the
   start of a CSV line are read as unreadable cells, not dropped as comment lines; empty substrate or
   dose cells get a note; row numbers in notes match the lines of the file, comment lines included;

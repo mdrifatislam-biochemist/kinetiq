@@ -370,15 +370,17 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
 
     # Counted here, before replicate columns are turned into rows (which repeats each row once per
     # replicate): a note counts the cells in the file, not their copies.
-    measured = df.drop(columns=[c for c in ("inhibitor", "_unreadable_inhibitor") if c in df.columns]
-                       ).notna().any(axis=1)
+    # A row counts as measured only if it has a rate or response: rows without one are dropped below.
+    values = replicate_cols or [c for c in ("rate", "response") if c in df.columns]
+    measured = df[values].notna().any(axis=1) if values else pd.Series(True, index=df.index)
     empty_inhibitor = 0
     if "inhibitor" in df.columns:
         empty_inhibitor = int((df["inhibitor"].isna() & ~df["_unreadable_inhibitor"] & measured).sum())
     for column in ("substrate", "dose"):
         if column in df.columns:
             others = df.drop(columns=[column, "_unreadable_inhibitor"], errors="ignore").notna().any(axis=1)
-            no_value = int((df[column].isna() & others).sum()) - len(skipped.get(column, []))
+            unreadable = df.index.isin([cell[0] for cell in skipped.get(column, [])])  # named in their own note
+            no_value = int((df[column].isna() & others & ~unreadable).sum())
             if no_value > 0:
                 what = "concentration" if column == "dose" else "substrate concentration"
                 notes.append(f"{no_value} row{'s have' if no_value != 1 else ' has'} no {what} and "

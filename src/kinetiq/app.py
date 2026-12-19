@@ -503,13 +503,13 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                 name = res.model.name
                 st.image(files[f"{name}.png"], width="stretch")
                 b1, b2, b3 = st.columns(3)
-                b1.download_button("PNG, 600 dpi", files[f"figures/{name}_600dpi.png"], f"{name}_600dpi.png",
+                b1.download_button("PNG", files[f"figures/{name}_600dpi.png"], f"{name}_600dpi.png",
                                    "image/png", width="stretch", key=f"png_{name}",
-                                   help="High-resolution image for Word, PowerPoint or a poster.")
-                b2.download_button("PDF (vector)", files[f"figures/{name}.pdf"], f"{name}.pdf", "application/pdf",
+                                   help="High-resolution image (600 dpi) for Word, PowerPoint or a poster.")
+                b2.download_button("PDF", files[f"figures/{name}.pdf"], f"{name}.pdf", "application/pdf",
                                    width="stretch", key=f"pdf_{name}",
-                                   help="Sharp at any size; preferred by most journals.")
-                b3.download_button("SVG (vector)", files[f"figures/{name}.svg"], f"{name}.svg", "image/svg+xml",
+                                   help="Vector graphics: sharp at any size; preferred by most journals.")
+                b3.download_button("SVG", files[f"figures/{name}.svg"], f"{name}.svg", "image/svg+xml",
                                    width="stretch", key=f"svg_{name}",
                                    help="Vector graphics, sharp at any size. Text is stored as outlines, so it "
                                         "looks the same on every computer; lines and colours can be edited in "

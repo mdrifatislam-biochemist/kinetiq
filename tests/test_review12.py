@@ -130,3 +130,16 @@ def test_r14_3_notes_use_the_file_line_numbers(tmp_path):
 def test_r14_4_inhibitor_cells_counted_once(tmp_path):
     df = _read(tmp_path, "substrate,inhibitor,rate_1,rate_2\n1,,10,11\n2,,18,19\n5,10,20,21\n10,10,33,34\n")
     assert any(n.startswith("2 cells in the inhibitor column") for n in df.attrs["notes"])
+
+
+# Round 15, problem 1: an unreadable concentration hid the note about an empty one.
+def test_r15_1_empty_concentration_reported_next_to_unreadable_one(tmp_path):
+    df = _read(tmp_path, "substrate,rate\n#N/A,\n,10\n1,2\n5,7\n10,9\n50,11\n")
+    notes = " ".join(df.attrs["notes"])
+    assert "'#N/A'" in notes and "1 row has no substrate concentration" in notes
+
+
+# Round 15, problem 2: a row without any measured rate was counted as an inhibitor control.
+def test_r15_2_unmeasured_rows_are_not_counted_as_controls(tmp_path):
+    df = _read(tmp_path, "substrate (uM),inhibitor (uM),rate_1,rate_2\n1,,2.0,2.1\n5,,\n10,5,5.0,5.2\n50,5,9.0,9.1\n")
+    assert any(n.startswith("1 cell in the inhibitor column") for n in df.attrs["notes"])
