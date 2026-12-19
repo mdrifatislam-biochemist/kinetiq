@@ -621,7 +621,25 @@ def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
     path
         A ``.csv``, ``.tsv``/``.txt`` or ``.xlsx``/``.xls`` file.
     sheet
-        Excel sheet name or index (default: the first sheet).
+        Excel sheet: a name (capitals ignored), a 0-based ``int`` index, or a number counted from 1
+        given as text (``"2"``, as typed on the command line). Default: the first sheet.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per measurement, with the standard column names (``substrate``, ``rate``,
+        ``inhibitor``, ``dose``, ``response``, and ``replicate`` for replicate columns).
+        ``df.attrs["units"]`` holds the units found in the column names, ``df.attrs["notes"]``
+        explains everything that was changed, guessed or left out while reading, and
+        ``df.attrs["source"]`` is the file path.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    ValueError
+        If the file cannot be read as a table (e.g. a damaged Excel file, a missing sheet, or two
+        columns with the same meaning); the message says what to change.
     """
     path = Path(path)
     if not path.exists():

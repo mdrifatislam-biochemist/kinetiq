@@ -46,6 +46,39 @@ def _label(name: str, units: dict | None) -> str:
     return f"{pretty} ({unit})" if unit else pretty
 
 
+MINUS = "\u2212"
+
+
+def _place_box(fig, ax, box, corners) -> None:
+    """Move ``box`` to the first of ``corners`` that covers the fewest plotted points."""
+    ax.get_xlim(), ax.get_ylim()  # settle the automatic axis limits before converting coordinates
+    points = np.vstack([np.column_stack(line.get_data()).astype(float) for line in ax.get_lines()])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        shown = ax.transData.transform(points)
+    shown = shown[np.all(np.isfinite(shown), axis=1)]
+    best, fewest = corners[0], None
+    renderer = fig.canvas.get_renderer()
+    for corner in corners:
+        x, y, ha, va = corner
+        box.set_position((x, y))
+        box.set_ha(ha)
+        box.set_va(va)
+        box.draw(renderer)  # updates the frame around the text
+        # A small margin, so the box does not sit right against a point or the curve.
+        extent = box.get_bbox_patch().get_window_extent(renderer)
+        pad = 0.03 * ax.get_window_extent(renderer).width
+        hidden = int(np.sum((shown[:, 0] >= extent.x0 - pad) & (shown[:, 0] <= extent.x1 + pad)
+                            & (shown[:, 1] >= extent.y0 - pad) & (shown[:, 1] <= extent.y1 + pad)))
+        if fewest is None or hidden < fewest:
+            best, fewest = corner, hidden
+        if hidden == 0:
+            break
+    x, y, ha, va = best
+    box.set_position((x, y))
+    box.set_ha(ha)
+    box.set_va(va)
+
+
 def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict | None = None,
              title: str | None = None, dpi: int = 200):
     """Plot data, fitted curve(s) and residuals.
@@ -122,22 +155,33 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
 
     axr.axhline(0, color=TEXT_MUTED, linewidth=1)
     ax.set_ylabel(_label(yname, units), color=TEXT)
-    axr.set_ylabel("Weighted\nresidual" if weighted else "Residual", color=TEXT)
+    # Weighted residuals are rescaled to the typical size of the response, so they keep its units.
+    axr.set_ylabel("Weighted residual\n(scaled)" if weighted else "Residual", color=TEXT)
     axr.set_xlabel(_label(xname, units), color=TEXT)
 
     # Parameter box, written in text colour (never the series colour).
-    lines = [f"{param_label(p)} = {format_pm(v, result.stderr[p])}" for p, v in result.params.items()]
+    def unit(p):
+        column = model.units_like.get(p)
+        text = pretty_unit((units or {}).get(column, "")) if column else ""
+        return f" {text}" if text else ""
+
+    lines = [f"{param_label(p)} = {format_pm(v, result.stderr[p]).replace('-', MINUS)}{unit(p)}"
+             for p, v in result.params.items()]
     lines.append(f"$R^2$ = {result.r_squared:.4f}")
     if weighted:
         lines.append(f"weighting: {result.weighting.replace('y2', 'Y²').replace('y', 'Y')}")
     lines.append("(± standard error)")
-    # Put the box in the empty lower corner: lower-left for a falling
-    # dose-response curve, lower-right otherwise.
+    # Put the box in the corner that hides the fewest points of the data and curves: first choice the
+    # lower corner a typical curve leaves empty (lower-left for a falling dose-response curve).
     p = result.params
     falling = model.kind == "dose-response" and (p.get("top", 0) - p.get("bottom", 0)) * p.get("hill_slope", 0) > 0
-    ax.text(0.02 if falling else 0.98, 0.04, "\n".join(lines), transform=ax.transAxes, fontsize=8.5,
-            color=TEXT, ha="left" if falling else "right", va="bottom",
-            bbox={"boxstyle": "round,pad=0.4", "facecolor": "white", "edgecolor": GRID})
+    box = ax.text(0, 0, "\n".join(lines), transform=ax.transAxes, fontsize=8.5, color=TEXT,
+                  bbox={"boxstyle": "round,pad=0.4", "facecolor": "white", "edgecolor": GRID})
+    corners = [(0.98, 0.04, "right", "bottom"), (0.02, 0.04, "left", "bottom"),
+               (0.98, 0.96, "right", "top"), (0.02, 0.96, "left", "top")]
+    if falling:
+        corners[0], corners[1] = corners[1], corners[0]
+    _place_box(fig, ax, box, corners)
 
     ax.set_title(title or model_label(model.name), color=TEXT, loc="left", fontsize=11)
     fig.align_ylabels([ax, axr])

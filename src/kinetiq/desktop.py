@@ -20,6 +20,7 @@ Command-line use (mostly for testing)::
 
 from __future__ import annotations
 
+import html
 import os
 import socket
 import subprocess
@@ -102,7 +103,10 @@ def start_server(port: int) -> subprocess.Popen:
     # Anything the server prints before it opens its own log (e.g. a missing DLL or an
     # antivirus block) lands here, so a bug report always has something to show.
     early = _open_log("server-start")
-    return subprocess.Popen(server_command(port), creationflags=flags, stdout=early, stderr=subprocess.STDOUT)
+    try:
+        return subprocess.Popen(server_command(port), creationflags=flags, stdout=early, stderr=subprocess.STDOUT)
+    finally:
+        early.close()  # the server has its own copy of the file handle
 
 
 # Local connections must never go through a proxy: on campus networks the system proxy
@@ -158,10 +162,13 @@ def _first_instance() -> bool:
     if sys.platform != "win32":
         return True
     import ctypes
+    from ctypes import wintypes
 
-    kernel32 = ctypes.windll.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel32.CreateMutexW.restype = wintypes.HANDLE  # a 64-bit handle, not a 32-bit int
     _mutex = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
-    return kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
+    return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
 def _message(text: str, error: bool = False) -> None:
@@ -186,10 +193,14 @@ def _window_size(webview) -> tuple[int, int]:
 
 
 def _load_when_ready(window, url: str, server: subprocess.Popen) -> None:
-    if wait_until_up(url, server):
-        window.load_url(url)
-    else:
-        window.load_html(ERROR_PAGE.replace("{logs}", str(log_dir())))
+    up = wait_until_up(url, server)
+    try:
+        if up:
+            window.load_url(url)
+        else:
+            window.load_html(ERROR_PAGE.replace("{logs}", html.escape(str(log_dir()))))
+    except Exception as exc:  # the window was closed while kinetiq was starting
+        print(f"Window closed before kinetiq was ready ({exc}).", file=sys.stderr)
 
 
 def _show_window(url: str, server: subprocess.Popen) -> bool:
@@ -214,11 +225,12 @@ def _show_window(url: str, server: subprocess.Popen) -> bool:
 
 
 def run() -> int:
-    _redirect_output("kinetiq")
+    # Ask first, so a second copy never opens (and empties) the running copy's log file.
     if not _first_instance():
         _message("kinetiq is already open. Look for its window in the taskbar (the first start can take "
                  "up to half a minute).")
         return 0
+    _redirect_output("kinetiq")
     port = free_port()
     url = f"http://127.0.0.1:{port}"
     server = start_server(port)
@@ -277,6 +289,9 @@ def self_test(out_dir: str) -> int:
         # Excel files: write the example as .xlsx and read it back.
         df.to_excel(out / "example.xlsx", index=False)
         excel_ok = len(read_data(out / "example.xlsx")) == len(df)
+        import importlib.util
+
+        excel_ok = excel_ok and importlib.util.find_spec("xlrd") is not None  # old .xls files
         try:
             import webview  # noqa: F401
 

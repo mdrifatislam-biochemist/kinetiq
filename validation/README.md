@@ -7,8 +7,9 @@ by comparing it with an independent, long-established implementation: R's `nls()
 
 ## Result
 
-On 15 published datasets (32 parameters), kinetiq's parameter estimates and standard errors
-agree with R's `nls()` to within a relative difference of **1.3 × 10⁻⁴** (most agree to 6–8
+On 15 published datasets (32 parameters), kinetiq's parameter estimates agree with R's `nls()`
+to within a relative difference of **1.3 × 10⁻⁴**, and the standard errors to within
+**1.6 × 10⁻⁴** (most agree to 6–8
 significant digits). The residual sums of squares agree to better than 10⁻⁶, i.e. both
 programs find the same best fit. This is checked automatically on every change by
 `tests/test_validation_literature.py`.
@@ -26,10 +27,14 @@ the best Vmax is a linear least-squares solution), which gives an exact referenc
 |---|---|---|
 | 13 MM datasets (Km) | max. relative error 1 × 10⁻⁸ | max. relative error 1.3 × 10⁻² |
 | ONPG group 2 (contains a typo) | (0.715, ∞) = exact | fails (lower 5.38, upper NA) |
-| Ryegrass dose-response (4 parameters) | agrees with R to < 0.02% | — |
+| Ryegrass dose-response (4 parameters) | agrees with R to < 0.02%, except the lower bound of `bottom` (0.6%; see below) | — |
 
 R's profiler interpolates a spline through a few profile points, which limits its accuracy;
-kinetiq solves for each bound directly. Results: `results/profile_comparison.csv`.
+kinetiq solves for each bound directly. For the lower bound of the ryegrass `bottom` plateau the
+two differ by 0.6% (kinetiq 0.01024, R 0.01018). Refitting with `bottom` fixed at each value shows
+that kinetiq's bound lies on the confidence threshold (the profile sum of squares exceeds it by
+2 × 10⁻⁶), while R's lies outside the confidence region (it exceeds it by 3 × 10⁻⁴), so R's
+interval is slightly too wide there. Results: `results/profile_comparison.csv`.
 
 ## Datasets
 

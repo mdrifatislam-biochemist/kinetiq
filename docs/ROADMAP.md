@@ -27,7 +27,7 @@ This is the plan for turning kinetiq into a peer-reviewed publication in the
 - [x] Get an ORCID and add it to `CITATION.cff` and `paper/paper.md` (0009-0006-3266-4938).
 - [ ] Read through `docs/PROJECT_GUIDE.md` and every file in `src/kinetiq/`; ask about anything unclear.
 - [x] **Literature validation, part 1** (done together, December 2026): kinetiq matches R's `nls()` to
-      within 1.3 × 10⁻⁴ on 15 published datasets — see `validation/README.md`.
+      within 1.3 × 10⁻⁴ (estimates) and 1.6 × 10⁻⁴ (standard errors) on 15 published datasets — see `validation/README.md`.
 - [ ] **Literature validation, part 2 (you):**
   - [ ] Verify the "Published" values in `validation/README.md` against the original sources
         (Bates & Watts 1988 is in most university libraries; Ritz et al. 2015 is open access) and tick them.

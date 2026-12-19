@@ -21,7 +21,7 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from . import __version__
 from .citation import citation
 from .fitting import WEIGHTING_LABELS, FitResult
-from .formatting import format_se, format_value, model_label, param_label, percent
+from .formatting import format_se, format_value, model_label, param_label, percent, pretty_unit
 from .plotting import plot_fit
 
 __all__ = ["write_report"]
@@ -43,7 +43,20 @@ def _fmt_ci(value: float, se: float) -> str:
     return format_value(value, se)
 
 
-def _param_row(row, ci_cols) -> dict:
+def unranked_note(comparison) -> str | None:
+    """Why a comparison table has no Akaike weights, or None if the models were ranked."""
+    if comparison is None or "akaike_weight" not in comparison or len(comparison) == 0 \
+            or np.isfinite(comparison.iloc[0]["akaike_weight"]):
+        return None
+    fitted = comparison["error"].isna() if "error" in comparison else comparison["model"].notna()
+    if fitted.sum() < 2:
+        return (f"Only {model_label(comparison.iloc[0]['model'])} could be fitted, so the models could not be "
+                "compared.")
+    return ("Too few data points for AICc to rank the models (it needs more points than parameters + 2); the "
+            "first model is shown. Measure at more concentrations.")
+
+
+def _param_row(row, ci_cols, unit: str = "") -> dict:
     """Display strings for one parameter, rounded consistently to its standard error."""
     se = row.std_error
     rel = row["rel_error_%"]
@@ -54,7 +67,13 @@ def _param_row(row, ci_cols) -> dict:
         "rel_error": f"{rel:.1f}%" if np.isfinite(rel) else "—",
         "ci_low": _fmt_ci(row[ci_cols[0]], se),
         "ci_high": _fmt_ci(row[ci_cols[1]], se),
+        "unit": unit,
     }
+
+
+def _unit(result: FitResult, parameter: str, units) -> str:
+    column = result.model.units_like.get(parameter)
+    return pretty_unit((units or {}).get(column, "")) if column else ""
 
 
 def _num(value, fmt: str = "%.4f") -> str:
@@ -86,8 +105,21 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
         Output ``.html`` file.
     comparison
         Optional model-comparison table from :func:`kinetiq.compare_models`.
+    units
+        Optional units per column (``read_data`` provides them in ``df.attrs["units"]``).
+    source
+        Name or path of the data file, shown in the report (and checksummed if it is a file).
+    title
+        Report title.
+    command
+        The command that reproduces the analysis, shown at the end of the report.
     sha256
         Checksum of the data file, when ``source`` is only a name (e.g. an upload).
+
+    Returns
+    -------
+    pathlib.Path
+        The path of the written report.
     """
     env = Environment(loader=PackageLoader("kinetiq", "templates"), autoescape=select_autoescape(["html", "j2"]))
     env.filters["num"] = _num
@@ -103,23 +135,27 @@ def write_report(results: list[FitResult], path: str | Path, *, comparison=None,
             "r2": r.r_squared, "aicc": r.aicc, "ci_method": r.ci_method,
             "weighting": WEIGHTING_LABELS[r.weighting],
             "ci_label": f"{percent(r.confidence)}% CI",
-            "params": [_param_row(row, ci_cols) for _, row in frame.iterrows()],
+            "params": [_param_row(row, ci_cols, _unit(r, row.parameter, units)) for _, row in frame.iterrows()],
             "warnings": r.warnings,
             "figure": _figure_base64(r, units),
         })
 
     comp_rows = None
     if comparison is not None:
-        comp_rows = [
-            {k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in row.items()}
-            for row in comparison.to_dict("records")
-        ]
+        comp_rows = []
+        for row in comparison.to_dict("records"):
+            row = {k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in row.items()}
+            for count in ("n_params", "n", "n_warnings"):
+                if row.get(count) is not None:
+                    row[count] = int(row[count])  # 2, not 2.0, when another model failed
+            row["label"] = model_label(row["model"])
+            comp_rows.append(row)
 
     html = template.render(
         title=title, version=__version__, scipy_version=scipy.__version__, citation=citation(),
         timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         source=source, sha256=sha256 or _sha256(source), results=entries, comparison=comp_rows,
-        command=command or "(Python API)",
+        command=command or "(Python API)", unranked_note=unranked_note(comparison),
     )
     path = Path(path)
     path.write_text(html, encoding="utf-8")

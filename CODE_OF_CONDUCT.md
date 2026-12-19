@@ -5,6 +5,7 @@ This project follows the [Contributor Covenant, version 2.1](https://www.contrib
 In short: be respectful, welcoming and constructive. Harassment or discriminatory
 behaviour of any kind is not tolerated.
 
-Instances of unacceptable behaviour may be reported to the project maintainer by
-opening a private report via the repository's GitHub profile, or by email
-(maintainer contact to be added). All reports will be handled confidentially.
+Instances of unacceptable behaviour may be reported to the project maintainer,
+Md Rifat Islam (https://orcid.org/0009-0006-3266-4938). To report privately, open an issue
+asking for a private contact without giving details, and the maintainer will reply with
+one. All reports will be handled confidentially.

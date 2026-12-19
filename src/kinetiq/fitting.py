@@ -143,7 +143,41 @@ def _check_values(data: dict, model: Model) -> None:
 
 @dataclass
 class FitResult:
-    """The outcome of fitting one model to one data set."""
+    """The outcome of fitting one model to one data set (returned by :func:`fit`).
+
+    Attributes
+    ----------
+    model
+        The fitted :class:`~kinetiq.models.Model`.
+    data
+        The points used in the fit (dict of arrays; rows with missing values, and blanks left out
+        of a weighted fit, are not included).
+    params, stderr
+        Estimate and asymptotic standard error of each parameter, by name. A standard error is
+        NaN when the data cannot determine the parameter.
+    ci
+        ``(low, high)`` confidence interval of each parameter; a bound may be infinite (not limited
+        by the data) or NaN (not determined).
+    ci_method, confidence
+        How the intervals were computed, and their confidence level (e.g. 0.95).
+    rss, weighted_rss
+        Residual sum of squares, and the weighted one minimised by a weighted fit (equal when
+        unweighted).
+    r_squared
+        Coefficient of determination (unweighted).
+    n
+        Number of points used.
+    aic, aicc, bic
+        Information criteria; the residual variance counts as a parameter. ``aicc`` is infinite
+        when there are too few points (n <= parameters + 2).
+    bootstrap_samples
+        Parameter values of each bootstrap refit (rows), or None.
+    warnings
+        Plain-language warnings about the fit.
+    weighting, sigma
+        The weighting used (``"none"``, ``"1/y"``, ``"1/y2"`` or ``"custom"``) and the relative
+        standard deviation of each point (None when unweighted).
+    """
 
     model: Model
     data: dict
@@ -172,14 +206,17 @@ class FitResult:
 
     @property
     def response(self) -> str:
+        """Name of the response column: ``"rate"`` or ``"response"``."""
         return _response_column(self.model)
 
     @property
     def fitted(self) -> np.ndarray:
+        """The fitted curve at each data point."""
         return self.model.evaluate(self.data, list(self.params.values()))
 
     @property
     def residuals(self) -> np.ndarray:
+        """Observed minus fitted response at each data point (unweighted)."""
         return self.data[self.response] - self.fitted
 
     def predict(self, **variables) -> np.ndarray:
@@ -984,9 +1021,28 @@ def check_settings(confidence=0.95, ci=None, bootstrap=0) -> None:
 def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, FitResult]]:
     """Fit several models to the same data and rank them by AICc.
 
-    Returns a summary table (best model first) and a dict of the individual
-    :class:`FitResult` objects. Models that fail to fit are reported in the
-    table with an error message instead of stopping the whole comparison.
+    Parameters
+    ----------
+    data
+        A DataFrame or dict, as for :func:`fit`.
+    models
+        Model names (or :class:`~kinetiq.models.Model` objects); a model named twice is fitted once.
+    **fit_kwargs
+        Passed to :func:`fit` for every model (``weights``, ``ci``, ``bootstrap``, ``confidence``,
+        ``seed``, ``sigma``).
+
+    Returns
+    -------
+    table : pandas.DataFrame
+        One row per model, best (lowest AICc) first, with columns ``model``, ``n_params``, ``n``,
+        ``R2``, ``RSS``, ``AICc``, ``BIC``, ``n_warnings``, ``delta_AICc`` and ``akaike_weight``
+        (plus ``weighted_RSS`` for weighted fits, and ``error`` for models that could not be fitted).
+        ``delta_AICc`` and ``akaike_weight`` are NaN when fewer than two models have a finite AICc.
+    results : dict
+        The :class:`FitResult` of each model that was fitted, by model name.
+
+    Models that fail to fit are reported in the table with an error message instead of stopping
+    the whole comparison.
 
     The Akaike weight of a model is its share of the evidence among the
     candidate models (the weights sum to 1); it ranks the models tested and

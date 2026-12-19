@@ -256,7 +256,23 @@ MODEL_FAMILIES = {
 
 
 def get_model(name: str) -> Model:
-    """Look up a model by name, with a helpful error if it does not exist."""
+    """Look up a model by name.
+
+    Parameters
+    ----------
+    name
+        A model name from :data:`MODELS` (e.g. ``"michaelis_menten"``), case-insensitive, or an
+        alias: ``"mm"``, ``"4pl"``, ``"ic50"``, ``"ec50"``, ``"non_competitive"``.
+
+    Returns
+    -------
+    Model
+
+    Raises
+    ------
+    KeyError
+        If there is no such model; the message lists the available ones.
+    """
     key = name.strip().lower().replace("-", "_").replace(" ", "_")
     aliases = {"mm": "michaelis_menten", "4pl": "dose_response", "ic50": "dose_response",
                "ec50": "dose_response", "non_competitive": "noncompetitive"}

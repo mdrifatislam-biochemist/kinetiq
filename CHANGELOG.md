@@ -84,6 +84,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
   parameters that cannot be determined, and "not determined" instead of "— – —" in the app;
   weightings are always written 1/Y and 1/Y²; no scatter warning for an exact curve; .xls files
   are read without a pandas deprecation notice (with calamine when installed).
+- Eighth review: the parameter box in figures goes to the corner that hides no data or curve
+  (it covered the falling end of substrate-inhibition curves), and shows units and proper minus
+  signs; the weighted-residual axis says the residuals are scaled; the HTML report gives model
+  names, whole-number counts, a Unit column, and a sentence when models could not be ranked; the
+  desktop app no longer empties the running copy's log when started twice, escapes the log
+  folder in its error page, closes a log handle it left open, survives the window being closed
+  during start-up, and checks for .xls support in its self-test; corrected numbers in the paper
+  and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
+  differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
+  section in the README; complete docstrings for the public functions; Python 3.14 tested.
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).
@@ -169,7 +179,7 @@ First release on PyPI (`pip install kinetiq`).
 
 ### Added
 - Validation on 15 published experimental datasets (Puromycin, β-galactosidase/ONPG, *T. cruzi*
-  trans-sialidase, ryegrass dose-response) against R's `nls()`; agreement within 1.3e-4
+  trans-sialidase, ryegrass dose-response) against R's `nls()`; agreement within 1.3e-4 (estimates) and 1.6e-4 (standard errors)
   (`validation/`, `tests/test_validation_literature.py`).
 - Test: a pure non-competitive inhibitor at [I] = Ki halves the apparent Vmax.
 

@@ -39,13 +39,14 @@ i.e. they use K = parameters + 1.</p>
   <tr><th>Model</th><th>Parameters</th><th>R²</th><th>AICc</th><th>ΔAICc</th><th>Akaike weight</th></tr>
   {% for row in comparison %}
   <tr{% if loop.first and row.akaike_weight is not none %} class="best"{% endif %}>
-    <td>{{ row.model }}</td>
+    <td>{{ row.label }}</td>
     {% if row.error %}<td colspan="5">failed: {{ row.error }}</td>
     {% else %}<td>{{ row.n_params }}</td><td>{{ row.R2|num('%.4f') }}</td><td>{{ row.AICc|num('%.2f') }}</td>
     <td>{{ row.delta_AICc|num('%.2f') }}</td><td>{{ row.akaike_weight|num('%.3f') }}</td>{% endif %}
   </tr>
   {% endfor %}
 </table>
+{% if unranked_note %}<p class="meta">{{ unranked_note }}</p>{% endif %}
 {% endif %}
 
 {% for r in results %}
@@ -53,10 +54,10 @@ i.e. they use K = parameters + 1.</p>
 <p>{{ r.description }}</p>
 <p class="meta">n = {{ r.n }} points · {{ r.k }} parameters · R² = {{ r.r2|num('%.4f') }} · AICc = {{ r.aicc|num('%.2f') }} · weighting: {{ r.weighting }} · {{ r.ci_label }}: {{ r.ci_method }}</p>
 <table>
-  <tr><th>Parameter</th><th>Estimate</th><th>Std. error</th><th>Rel. error</th><th>{{ r.ci_label }} low</th><th>{{ r.ci_label }} high</th></tr>
+  <tr><th>Parameter</th><th>Estimate</th><th>Std. error</th><th>Rel. error</th><th>{{ r.ci_label }} low</th><th>{{ r.ci_label }} high</th><th>Unit</th></tr>
   {% for p in r.params %}
   <tr><td>{{ p.parameter|safe }}</td><td>{{ p.estimate }}</td><td>{{ p.std_error }}</td>
-      <td>{{ p.rel_error }}</td><td>{{ p.ci_low }}</td><td>{{ p.ci_high }}</td></tr>
+      <td>{{ p.rel_error }}</td><td>{{ p.ci_low }}</td><td>{{ p.ci_high }}</td><td>{{ p.unit }}</td></tr>
   {% endfor %}
 </table>
 {% if r.warnings %}

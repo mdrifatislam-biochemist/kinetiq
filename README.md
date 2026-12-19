@@ -208,6 +208,16 @@ table, fits = kinetiq.compare_models(data, ["michaelis_menten", "hill", "substra
 kinetiq is in early development (v0.2). See [docs/ROADMAP.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/docs/ROADMAP.md) for planned
 features and the path to a peer-reviewed release.
 
+## Getting help
+
+- **Questions and problems:** open an issue at
+  https://github.com/mdrifatislam-biochemist/kinetiq/issues. Attach the data file (or a small
+  example with the same layout) and the output of `kinetiq --version`.
+- **The Windows app does not start:** attach the files in the log folder that the error
+  message names (see [docs/WINDOWS.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/docs/WINDOWS.md)).
+- **Unexpected results:** read the notes and warnings in the report first; they explain how
+  the file was read and which results to treat with care.
+
 ## Contributing
 
 Bug reports, feature requests and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/CONTRIBUTING.md).

@@ -312,7 +312,7 @@ def _ci_text(value: float, se: float) -> str:
         return "—"
     if np.isinf(value):
         return "∞" if value > 0 else "−∞"
-    return format_value(value, se)
+    return format_value(value, se).replace("-", "−")
 
 
 def parameter_table(res, units: dict) -> pd.DataFrame:
@@ -324,7 +324,7 @@ def parameter_table(res, units: dict) -> pd.DataFrame:
         unit = pretty_unit(units.get(column, "")) if column else ""
         rows.append({
             "Parameter": p,
-            "Estimate": format_value(value, se),
+            "Estimate": format_value(value, se).replace("-", "−"),
             "Std. error": format_se(se) if np.isfinite(se) else "not determined",
             f"{percent(res.confidence)}% CI": "not determined" if np.isnan(low) and np.isnan(high)
             else f"{_ci_text(low, se)} – {_ci_text(high, se)}",
@@ -471,7 +471,9 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                                    help="Sharp at any size; preferred by most journals.")
                 b3.download_button("SVG (vector)", files[f"figures/{name}.svg"], f"{name}.svg", "image/svg+xml",
                                    width="stretch", key=f"svg_{name}",
-                                   help="Editable in Inkscape, Illustrator or PowerPoint.")
+                                   help="Vector graphics, sharp at any size. Text is stored as outlines, so it "
+                                        "looks the same on every computer; lines and colours can be edited in "
+                                        "Inkscape or Illustrator.")
 
     section(4, "Download")
     c1, c2, c3 = st.columns(3)
