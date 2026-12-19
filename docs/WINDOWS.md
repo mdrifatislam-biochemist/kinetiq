@@ -64,6 +64,8 @@ python packaging/windows/build.py
 
 ## Code signing (plan)
 
+See also the [code signing policy](CODE_SIGNING_POLICY.md).
+
 Signing proves who published the installer and that it was not changed afterwards. It needs a
 certificate issued to a verified person or organisation, so it cannot be set up by the code alone.
 The options for an open-source project, cheapest first:

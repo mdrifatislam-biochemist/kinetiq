@@ -6,6 +6,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Code signing policy (`docs/CODE_SIGNING_POLICY.md`), linked from the README, in preparation for
+  free code signing of the Windows installer by SignPath Foundation.
+
 ## [0.3.0] - 2026-12-19
 
 The point-and-click app and the Windows program, plus fifteen rounds of external review. Most fixes
