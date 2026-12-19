@@ -283,9 +283,11 @@ def _coerce(df: pd.DataFrame, columns: list, comma_thousands: bool = True):
     return df, skipped, notes
 
 
-#: Words in an inhibitor column that mean "no inhibitor" (compared in lower case).
+#: Words in an inhibitor column that mean "no inhibitor" (compared in lower case). Markers that
+#: often mean "missing" instead ('n/a', 'na', '-') are deliberately not here: such a row is left
+#: out and named in a note, never fitted as an uninhibited control.
 CONTROL_WORDS = {"control", "ctrl", "none", "no inhibitor", "no", "vehicle", "dmso", "untreated",
-                 "-", "–", "—", "n/a", "na", "0 (control)"}
+                 "0 (control)"}
 
 
 def _skipped_note(cells: list[tuple]) -> str:

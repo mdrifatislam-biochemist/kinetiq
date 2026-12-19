@@ -1,0 +1,74 @@
+"""Cases from the twelfth external QA review (commit 407c3ae, pre-release). Each test reproduces one finding."""
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import kinetiq
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+# Problem 1: Streamlit 1.40-1.48 cannot run the app (width="stretch" arrived in 1.49).
+def test_1_streamlit_lower_bound_supports_the_app():
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")  # (tomllib needs Python 3.11)
+    for name in ("app", "desktop", "dev"):
+        line = next(line for line in text.splitlines() if line.startswith(f"{name} = ["))
+        assert '"streamlit>=1.49"' in line, line
+    assert "streamlit>=1.49" in (ROOT / "environment.yml").read_text(encoding="utf-8")
+
+
+# Problem 2 (could change fitted numbers): 'N/A' in the inhibitor column was read as 0.
+@pytest.mark.parametrize("marker", ["N/A", "na", "-", "—"])
+def test_2_missing_markers_are_not_controls(tmp_path, marker):
+    path = tmp_path / "inh.csv"
+    path.write_text("substrate,inhibitor,rate\n1,0,2\n2,0,3.5\n5,0,5.5\n1,5,1\n2,5,2\n5,5,3\n"
+                    f"10,{marker},4\n", encoding="utf-8")
+    df = kinetiq.read_data(path)
+    assert np.isnan(df["inhibitor"].iloc[-1])
+    assert any(repr(marker) in n for n in df.attrs["notes"])
+
+
+# Problem 3: the ADH example swapped substrate and inhibitor.
+def test_3_adh_example_description_matches_the_file():
+    from kinetiq.app import EXAMPLES
+
+    note = next(v[2] for k, v in EXAMPLES.items() if "ADH" in k)
+    header = (ROOT / "validation" / "data" / "adh_wratten1963_fig3.csv").read_text(encoding="utf-8")
+    assert "substrate = NADH, inhibitor = NAD+" in header
+    assert "NAD⁺ inhibits competitively against NADH" in note
+
+
+# Problem 4: `kinetiq app` listened on every network address, not only this computer.
+def test_4_app_listens_only_on_this_computer(monkeypatch):
+    from click.testing import CliRunner
+
+    from kinetiq import cli
+
+    calls = []
+    import subprocess
+
+    monkeypatch.setattr(subprocess, "call", lambda cmd: calls.append(cmd) or 0)
+    CliRunner().invoke(cli.main, ["app", "--no-browser"])
+    cmd = calls[0]
+    assert cmd[cmd.index("--server.address") + 1] == "127.0.0.1"
+
+
+# Problem 5: the Colab notebook used the old wording and 2 decimals.
+def test_5_colab_notebook_wording():
+    nb = json.loads((ROOT / "notebooks" / "kinetiq_colab.ipynb").read_text(encoding="utf-8"))
+    text = "".join("".join(c["source"]) for c in nb["cells"])
+    assert "probability that this is the best" not in text and "share of the evidence" in text
+    assert ":.3f" in text and "methods.txt" in text
+
+
+# Problem 7: validation table with mixed decimals for Akaike weights.
+def test_7_validation_table_uses_three_decimals():
+    text = (ROOT / "validation" / "README.md").read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if "adh_" in line and line.startswith("|")]
+    weights = re.findall(r"(?:competitive|mixed) \((\d\.\d+)|; mixed (\d\.\d+)\)", " ".join(rows))
+    weights = [a or b for a, b in weights]
+    assert weights and all(len(w.split(".")[1]) == 3 for w in weights)

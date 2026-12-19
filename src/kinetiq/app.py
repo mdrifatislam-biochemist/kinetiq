@@ -58,7 +58,7 @@ EXAMPLES = {
         "dose_response.csv", "examples/data", "Simulated with IC50 = 0.4, Hill slope = 1.2."),
     "Yeast ADH, NAD⁺ vs NADH (real, Wratten & Cleland 1963)": (
         "adh_wratten1963_fig3.csv", "validation/data",
-        "Real published data: NADH inhibits competitively against NAD⁺ (published Ki = 0.61 mM)."),
+        "Real published data: NAD⁺ inhibits competitively against NADH (published Ki = 0.61 mM)."),
 }
 
 FAMILY_LABELS = {

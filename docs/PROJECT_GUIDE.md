@@ -21,10 +21,10 @@ kinetiq/                         ← the repository
 │   ├── methods.py               ← writes the Methods paragraph for reports and theses
 │   ├── desktop.py               ← opens the app in its own window (behind kinetiq.exe)
 │   ├── _launcher/               ← tiny script `kinetiq app` hands to Streamlit
-│   └── templates/report.html.j2 ← HTML/CSS layout of the report
+│   └── templates/               ← report.html.j2 (layout of the report) and app.css (look of the app)
 ├── tests/                       ← automatic checks that the software gives correct answers
 ├── examples/
-│   ├── data/                    ← SIMULATED example data sets
+│   ├── data/                    ← SIMULATED example data sets (also copied into the package: see pyproject.toml)
 │   └── make_example_data.py     ← the script that simulated them
 ├── validation/                  ← checks against PUBLISHED REAL DATA and R (see validation/README.md)
 │   ├── data/                    ← the published datasets as CSV
@@ -57,7 +57,8 @@ When you run `kinetiq fit mydata.csv`:
 3. **`cli.py`** decides which models suit the data (inhibitor column → inhibition models).
 4. **`fitting.py`** (`fit` / `compare_models`) fits each model from **`models.py`**,
    computes confidence intervals and AICc, and adds warnings.
-5. **`plotting.py`** draws each fit; **`report.py`** combines everything into `report.html`.
+5. **`plotting.py`** draws each fit; **`report.py`** combines everything into `report.html`, and
+   **`methods.py`** writes the Methods paragraph (`methods.txt`).
 
 ## Key ideas, translated
 

@@ -109,9 +109,9 @@ whether it fits. Run `python validation/compare.py`; the table is written to
 
 | Experiment (file) | Expected | kinetiq's choice (Akaike weight) | Constant | kinetiq (95% profile CI) | Published (± SE) | Verified? |
 |---|---|---|---|---|---|---|
-| NAD⁺ vs NADH, Wratten & Cleland Fig. 3 (`adh_wratten1963_fig3.csv`) | competitive | competitive (0.75) | Ki (slope) | 0.598 mM (0.516–0.696) | 0.61 ± 0.05 mM | ☐ |
+| NAD⁺ vs NADH, Wratten & Cleland Fig. 3 (`adh_wratten1963_fig3.csv`) | competitive | competitive (0.753) | Ki (slope) | 0.598 mM (0.516–0.696) | 0.61 ± 0.05 mM | ☐ |
 | acetaldehyde vs ethanol, Fig. 1 (`adh_wratten1963_fig1.csv`) | mixed / non-comp. | mixed (0.999) | Kiu (intercept) | 0.85 mM (0.57–1.55) | 0.67 ± 0.12 mM | ☐ |
-| ethanol vs acetaldehyde, Fig. 2 (`adh_wratten1963_fig2.csv`) | mixed / non-comp. | non-competitive (0.49; mixed 0.41) | Kiu (intercept) | 58 mM (41–91) | 43 ± 8 mM | ☐ |
+| ethanol vs acetaldehyde, Fig. 2 (`adh_wratten1963_fig2.csv`) | mixed / non-comp. | non-competitive (0.487; mixed 0.408) | Kiu (intercept) | 58 mM (41–91) | 43 ± 8 mM | ☐ |
 | acetaldehyde vs ethanol, Dickenson & Dickinson Fig. 7 (`adh_dickenson1978_fig7.csv`) | mixed / non-comp. | mixed (0.999) | – | – | – | – |
 
 All three published constants lie inside kinetiq's 95% profile-likelihood intervals. In a

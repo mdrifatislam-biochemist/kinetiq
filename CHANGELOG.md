@@ -94,6 +94,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
   differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
   section in the README; complete docstrings for the public functions; Python 3.14 tested.
+- Pre-release review: the app needs Streamlit 1.49 or newer (`width="stretch"`), so the minimum
+  version is now 1.49; 'n/a', 'na' and dashes in the inhibitor column are no longer taken as 0 (they
+  often mean "missing"), so that row is left out and named; `kinetiq app` listens only on this
+  computer (127.0.0.1); the yeast ADH example says correctly that NAD⁺ inhibits against NADH; the
+  Colab notebook and validation table use the current wording and three-decimal Akaike weights.
 - Eleventh review: text in the inhibitor column that is not a number or a word meaning "no
   inhibitor" (e.g. '5 uM') is no longer read as 0 (an uninhibited control); that row is left out and
   named in a note. One rounding rule for both limits of an interval, standard errors in scientific

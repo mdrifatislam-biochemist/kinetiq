@@ -18,7 +18,7 @@ dependencies:
   - click>=8.0
   - openpyxl>=3.0
   - xlrd>=2.0
-  - streamlit>=1.40
+  - streamlit>=1.49
   # development tools
   - pytest>=7
   - pytest-cov>=4

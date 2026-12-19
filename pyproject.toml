@@ -38,9 +38,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = ["streamlit>=1.40"]
-desktop = ["streamlit>=1.40", "pywebview>=5"]
-dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.4", "streamlit>=1.40"]
+app = ["streamlit>=1.49"]
+desktop = ["streamlit>=1.49", "pywebview>=5"]
+dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.4", "streamlit>=1.49"]
 
 [project.scripts]
 kinetiq = "kinetiq.cli:main"

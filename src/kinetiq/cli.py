@@ -82,8 +82,9 @@ def app_command(port, no_browser):
                "yourself. Press Ctrl+C here to stop the app.")
     # Headless mode skips Streamlit's first-run e-mail question; kinetiq opens the
     # browser itself, which also works under WSL, where Streamlit's attempt fails.
+    # Only this computer can open the app (127.0.0.1): the data never leave it, not even to the local network.
     cmd = [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port),
-           "--server.headless", "true", "--browser.gatherUsageStats", "false",
+           "--server.address", "127.0.0.1", "--server.headless", "true", "--browser.gatherUsageStats", "false",
            "--client.toolbarMode", "minimal", "--theme.base", "light", "--theme.primaryColor", "#2563eb"]
     if not no_browser:
         threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
