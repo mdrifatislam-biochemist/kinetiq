@@ -368,6 +368,22 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
         df["_unreadable_inhibitor"] = False
         df.loc[[cell[0] for cell in unreadable], "_unreadable_inhibitor"] = True
 
+    # Counted here, before replicate columns are turned into rows (which repeats each row once per
+    # replicate): a note counts the cells in the file, not their copies.
+    measured = df.drop(columns=[c for c in ("inhibitor", "_unreadable_inhibitor") if c in df.columns]
+                       ).notna().any(axis=1)
+    empty_inhibitor = 0
+    if "inhibitor" in df.columns:
+        empty_inhibitor = int((df["inhibitor"].isna() & ~df["_unreadable_inhibitor"] & measured).sum())
+    for column in ("substrate", "dose"):
+        if column in df.columns:
+            others = df.drop(columns=[column, "_unreadable_inhibitor"], errors="ignore").notna().any(axis=1)
+            no_value = int((df[column].isna() & others).sum()) - len(skipped.get(column, []))
+            if no_value > 0:
+                what = "concentration" if column == "dose" else "substrate concentration"
+                notes.append(f"{no_value} row{'s have' if no_value != 1 else ' has'} no {what} and "
+                             f"{'are' if no_value != 1 else 'is'} not used.")
+
     if replicate_cols:
         # Wide -> long: one row per replicate measurement.
         target = "response" if "dose" in df.columns else "rate"
@@ -398,7 +414,7 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
         empty = df["inhibitor"].isna() & ~df["_unreadable_inhibitor"].astype(bool)
         if (df["inhibitor"] > 0).any() and empty.any():
             df.loc[empty, "inhibitor"] = 0.0
-            controls += int(empty.sum())
+            controls += empty_inhibitor
         df = df.drop(columns="_unreadable_inhibitor")
         if controls:
             notes.append(f"{controls} cell{'s' if controls != 1 else ''} in the inhibitor column "
@@ -432,11 +448,34 @@ def _header_index(rows: list[list]) -> int:
     return counts.index(max(counts)) if counts and max(counts) > 0 else 0
 
 
+#: Excel error values such as #N/A or #DIV/0! start with '#', but they are data, not comment lines.
+_EXCEL_ERROR = re.compile(r"#(N/A|DIV/0!|VALUE!|REF!|NAME\?|NUM!|NULL!|SPILL!|CALC!|GETTING_DATA)", re.IGNORECASE)
+
+
+class _Rows(list):
+    """Rows of a text file that also remember the file line each row came from (for notes)."""
+
+    lines: list[int] | None = None
+
+
+def _comment(line: str) -> bool:
+    text = line.lstrip().lstrip('"')
+    return text.startswith("#") and not _EXCEL_ERROR.match(text)
+
+
+def _numbered(rows: list, numbers: list[int]) -> list:
+    """Attach file line numbers to ``rows`` when each row is one line (no line breaks inside cells)."""
+    rows = _Rows(rows)
+    rows.lines = numbers if len(numbers) == len(rows) else None
+    return rows
+
+
 def _rows_from_text(text: str, delimiter: str | None) -> tuple[list[list[str]], str]:
     """The rows of a text file and the delimiter they were split on."""
-    lines = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    kept = [(i, line) for i, line in enumerate(text.splitlines(), start=1) if line.strip() and not _comment(line)]
+    lines, numbers = [line for _, line in kept], [i for i, _ in kept]
     if delimiter is not None:
-        return list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter)), delimiter
+        return _numbered(list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter)), numbers), delimiter
     # Choose the separator that reveals the most recognised column names, so commas in a title line
     # or in decimal numbers cannot mislead it; fall back to the csv module's guess.
     best, best_score, best_delimiter = None, (0, 0), ","
@@ -452,12 +491,12 @@ def _rows_from_text(text: str, delimiter: str | None) -> tuple[list[list[str]], 
         if score > best_score:
             best, best_score, best_delimiter = rows, score, candidate
     if best is not None:
-        return best, best_delimiter
+        return _numbered(best, numbers), best_delimiter
     try:
         delimiter = csv.Sniffer().sniff("\n".join(lines[:50]), delimiters=";\t,").delimiter
     except csv.Error:
         delimiter = ","
-    return list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter)), delimiter
+    return _numbered(list(csv.reader(_io.StringIO("\n".join(lines)), delimiter=delimiter)), numbers), delimiter
 
 
 def _decode(raw: bytes) -> str:
@@ -483,12 +522,13 @@ def _decode(raw: bytes) -> str:
 
 def _table(rows: list[list], notes: list[str], header: int | None = None) -> pd.DataFrame:
     """A table from raw rows, using the row with the most recognised column names as the header."""
+    lines = getattr(rows, "lines", None)  # the file's own line numbers, for a text file
     width = max((len(r) for r in rows), default=0)
     rows = [list(r) + [None] * (width - len(r)) for r in rows]
     if header is None:
         header = _header_index(rows)
     if header:
-        notes.append(f"The column names were found in row {header + 1}; the row"
+        notes.append(f"The column names were found in row {lines[header] if lines else header + 1}; the row"
                      f"{'s' if header > 1 else ''} above {'were' if header > 1 else 'was'} skipped.")
     above = rows[header - 1] if header else [None] * width
     names, seen, seen_keys = [], set(), {}
@@ -515,7 +555,8 @@ def _table(rows: list[list], notes: list[str], header: int | None = None) -> pd.
             name = f"{name} #{k}"
         seen.add(name)
         names.append(name)
-    df = pd.DataFrame(rows[header + 1:], columns=names, index=range(header + 2, len(rows) + 1), dtype=object)
+    index = lines[header + 1:] if lines else range(header + 2, len(rows) + 1)  # row numbers as in the file
+    df = pd.DataFrame(rows[header + 1:], columns=names, index=index, dtype=object)
     empty = [c for c in df.columns if c.startswith("column ") and all(_blank(v) for v in df[c])]
     df = df.drop(columns=empty)
     keep = [not all(_blank(v) for v in r) for r in df.itertuples(index=False)]

@@ -98,3 +98,35 @@ def test_r13_3_colab_names_the_real_reason():
     nb = json.loads((ROOT / "notebooks" / "kinetiq_colab.ipynb").read_text(encoding="utf-8"))
     text = "".join("".join(c["source"]) for c in nb["cells"])
     assert "could not be compared" in text
+
+
+def _read(tmp_path, text):
+    path = tmp_path / "data.csv"
+    path.write_text(text, encoding="utf-8")
+    return kinetiq.read_data(path)
+
+
+# Round 14, problem 1: '#N/A' in the first column was taken for a comment line and dropped silently.
+@pytest.mark.parametrize("error", ["#N/A", "#DIV/0!", "#VALUE!", " #N/A"])
+def test_r14_1_excel_errors_are_not_comment_lines(tmp_path, error):
+    df = _read(tmp_path, f"# a real comment\nsubstrate,rate\n1,10\n2,18\n5,33\n{error},99\n")
+    assert len(df) == 4 and any(error.strip() in n for n in df.attrs["notes"])
+
+
+# Round 14, problem 2: an empty concentration was left out without a note.
+@pytest.mark.parametrize("columns", ["substrate,rate", "concentration,response"])
+def test_r14_2_empty_concentration_is_reported(tmp_path, columns):
+    df = _read(tmp_path, f"{columns}\n1,10\n2,18\n,42\n5,33\n")
+    assert any("no " in n and "concentration" in n for n in df.attrs["notes"])
+
+
+# Round 14, problem 3: row numbers in notes did not count comment lines.
+def test_r14_3_notes_use_the_file_line_numbers(tmp_path):
+    df = _read(tmp_path, "# comment line\nsubstrate,rate\n1,10\n2,18\n5,nd\n")
+    assert any("row 5 'rate'" in n for n in df.attrs["notes"])
+
+
+# Round 14, problem 4: empty inhibitor cells counted once per replicate column.
+def test_r14_4_inhibitor_cells_counted_once(tmp_path):
+    df = _read(tmp_path, "substrate,inhibitor,rate_1,rate_2\n1,,10,11\n2,,18,19\n5,10,20,21\n10,10,33,34\n")
+    assert any(n.startswith("2 cells in the inhibitor column") for n in df.attrs["notes"])
