@@ -212,7 +212,7 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
     if comparison is not None:
         best = comparison.iloc[0]
         if np.isfinite(best["akaike_weight"]):
-            click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.2f})",
+            click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.3f})",
                         bold=True)
         else:
             failed = comparison["model"][comparison["error"].notna()] if "error" in comparison else []

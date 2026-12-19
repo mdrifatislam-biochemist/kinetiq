@@ -27,11 +27,12 @@ from . import __version__
 from .citation import AUTHOR, DOI, citation
 from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
 from .formatting import (
-    PARAM_MEANING,
+    format_interval,
     format_se,
     format_value,
     model_label,
     param_label,
+    param_meaning,
     percent,
     pretty_unit,
     short_list,
@@ -348,14 +349,6 @@ def equivalent_command(source: str, cfg: dict, sheet: str | None = None) -> str:
 # Results
 # ---------------------------------------------------------------------------
 
-def _ci_text(value: float, se: float) -> str:
-    if np.isnan(value):
-        return "—"
-    if np.isinf(value):
-        return "∞" if value > 0 else "−∞"
-    return format_value(value, se).replace("-", "−")
-
-
 def parameter_table(res, units: dict) -> pd.DataFrame:
     rows = []
     for p, value in res.params.items():
@@ -365,10 +358,10 @@ def parameter_table(res, units: dict) -> pd.DataFrame:
         unit = pretty_unit(units.get(column, "")) if column else ""
         rows.append({
             "Parameter": param_label(p, text=True),
-            "Estimate": format_value(value, se).replace("-", "−"),
-            "Std. error": format_se(se) if np.isfinite(se) else "not determined",
+            "Estimate": true_minus(format_value(value, se)),
+            "Std. error": true_minus(format_se(se)) if np.isfinite(se) else "not determined",
             f"{percent(res.confidence)}% CI": "not determined" if np.isnan(low) and np.isnan(high)
-            else f"{_ci_text(low, se)} – {_ci_text(high, se)}",
+            else " – ".join(format_interval(low, high, se)),
             "Unit": unit,
         })
     return pd.DataFrame(rows)
@@ -407,7 +400,7 @@ def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
         "R²": comparison["R2"].map(lambda v: f"{v:.4f}" if np.isfinite(v) else "—"),
         "AICc": comparison["AICc"].map(lambda v: _fmt(v, "{:.2f}")),
         "ΔAICc": comparison["delta_AICc"].map(lambda v: _fmt(v, "{:.2f}")),
-        "Akaike weight": comparison["akaike_weight"].map(lambda v: f"{v:.3f}" if np.isfinite(v) else "—"),
+        "Akaike weight": comparison["akaike_weight"].map(lambda v: _fmt(v, "{:.3f}")),
         "Warnings": comparison["n_warnings"].map(_count),
     })
     if errors.notna().any():
@@ -463,7 +456,7 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
         best = comparison.iloc[0]
         weight = best["akaike_weight"]
         tiles([(best_label(comparison), model_label(best["model"])),
-               ("Akaike weight", f"{weight:.2f}" if np.isfinite(weight) else "—"),
+               ("Akaike weight", _fmt(weight, "{:.3f}")),
                ("R²", _fmt(top.r_squared, "{:.4f}")), ("Data points", str(top.n))])
         if np.isfinite(weight):
             st.caption("Best model = lowest AICc. The Akaike weight is its share of the evidence among the models "
@@ -498,9 +491,10 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
                 st.dataframe(parameter_table(res, units), hide_index=True, width="stretch")
                 st.caption(f"n = {res.n} points · R² = {_fmt(res.r_squared, '{:.4f}')} · "
                            f"AICc = {_fmt(res.aicc, '{:.2f}')} · "
-                           f"weighting: {WEIGHTING_SHORT[res.weighting]} · intervals: {res.ci_method}")
-                st.caption(" ".join(f"**{param_label(p, text=True)}**: {PARAM_MEANING[p]}."
-                                    for p in res.params if p in PARAM_MEANING))
+                           f"weighting: {WEIGHTING_SHORT[res.weighting]} · "
+                           f"{percent(res.confidence)}% intervals: {res.ci_method}")
+                st.caption(" ".join(f"**{param_label(p, text=True)}**: {param_meaning(res.model.name, p)}."
+                                    for p in res.params if param_meaning(res.model.name, p)))
                 for w in res.warnings:
                     st.warning(true_minus(w))
                 if not res.warnings:

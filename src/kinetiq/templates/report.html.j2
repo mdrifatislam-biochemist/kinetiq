@@ -33,8 +33,8 @@
 The Akaike weight is each model's share of the evidence: how strongly the data support it relative to
 the other models tested (not proof that its mechanism is correct).
 A difference (ΔAICc) below about 2 means the data cannot clearly distinguish the models.
-"Parameters" counts the curve's parameters; AICc and BIC also count the residual variance,
-i.e. they use K = parameters + 1.</p>
+"Parameters" counts the curve's parameters; AICc (and BIC, listed in model_comparison.csv) also
+count the residual variance, i.e. they use K = parameters + 1.</p>
 <table>
   <tr><th>Model</th><th>Parameters</th><th>R²</th><th>AICc</th><th>ΔAICc</th><th>Akaike weight</th></tr>
   {% for row in comparison %}
@@ -70,10 +70,12 @@ i.e. they use K = parameters + 1.</p>
 <footer>
 Fitting: non-linear least squares (SciPy {{ scipy_version }}, trust-region reflective).
 Values are rounded to the precision of their standard error; "±" and "Std. error" are
-asymptotic standard errors. AICc and BIC count the residual variance as a parameter.
+asymptotic standard errors. AICc and BIC (in model_comparison.csv) count the residual variance as a
+parameter.
 Weighted fits (1/Y, 1/Y²) use iteratively reweighted least squares: the weights come from the
 fitted curve (1/Ŷ, 1/Ŷ²), not from the observed values, so estimates can differ slightly from
-programs that weight by the observed Y; for weighted fits AICc and BIC use the weighted RSS.
+programs that weight by the observed Y. For weighted fits, AICc and BIC use the weighted RSS plus
+the term 2&nbsp;Σ&nbsp;ln&nbsp;σ<sub>i</sub> for the weights, so models whose weights differ stay comparable.
 An interval bound of ∞ means the data cannot limit the parameter on that side.
 If these results contribute to a publication, please cite kinetiq:<br>{{ citation }}<br>
 Reproduce with: <code>{{ command }}</code>

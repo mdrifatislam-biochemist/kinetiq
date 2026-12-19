@@ -203,7 +203,7 @@ def test_10_plain_language_results():
     df = kinetiq.read_data(ROOT / "examples" / "data" / "dose_response.csv")
     table = parameter_table(kinetiq.fit(df, "dose_response"), df.attrs["units"])
     assert list(table["Parameter"]) == ["Bottom", "Top", "IC50", "Hill slope"]
-    assert true_minus("bottom = -5.31 (1e-5); 4-parameter") == "bottom = \u22125.31 (1e-5); 4-parameter"
+    assert true_minus("bottom = -5.31 (1e-5); 4-parameter") == "bottom = \u22125.31 (1e\u22125); 4-parameter"
 
 
 def test_10_app_explains_its_settings_and_results():

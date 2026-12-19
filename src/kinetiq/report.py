@@ -21,7 +21,16 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from . import __version__
 from .citation import citation
 from .fitting import WEIGHTING_LABELS, FitResult
-from .formatting import format_se, format_value, model_label, param_label, percent, pretty_unit, true_minus
+from .formatting import (
+    format_interval,
+    format_se,
+    format_value,
+    model_label,
+    param_label,
+    percent,
+    pretty_unit,
+    true_minus,
+)
 from .plotting import plot_fit
 
 __all__ = ["write_report"]
@@ -33,14 +42,6 @@ def _figure_base64(result: FitResult, units) -> str:
     fig.savefig(buf, format="png", dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return base64.b64encode(buf.getvalue()).decode("ascii")
-
-
-def _fmt_ci(value: float, se: float) -> str:
-    if np.isnan(value):
-        return "—"
-    if np.isinf(value):
-        return "∞" if value > 0 else "−∞"
-    return true_minus(format_value(value, se))
 
 
 def unranked_note(comparison) -> str | None:
@@ -63,10 +64,10 @@ def _param_row(row, ci_cols, unit: str = "") -> dict:
     return {
         "parameter": param_label(row.parameter, html=True),
         "estimate": true_minus(format_value(row.estimate, se)),
-        "std_error": format_se(se),
+        "std_error": true_minus(format_se(se)),
         "rel_error": f"{rel:.1f}%" if np.isfinite(rel) else "—",
-        "ci_low": _fmt_ci(row[ci_cols[0]], se),
-        "ci_high": _fmt_ci(row[ci_cols[1]], se),
+        "ci_low": format_interval(row[ci_cols[0]], row[ci_cols[1]], se)[0],
+        "ci_high": format_interval(row[ci_cols[0]], row[ci_cols[1]], se)[1],
         "unit": unit,
     }
 

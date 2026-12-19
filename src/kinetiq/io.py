@@ -263,7 +263,7 @@ def _coerce(df: pd.DataFrame, columns: list, comma_thousands: bool = True):
         for row, cell in zip(df.index, df[col], strict=True):
             number = _read_mixed(cell) if decimal == "mixed" else to_number(cell, decimal)
             if number is None and not _blank(cell):
-                skipped.setdefault(col, []).append(f"row {row} '{name}': {str(cell).strip()!r}")
+                skipped.setdefault(col, []).append((row, name, str(cell).strip()))
             if number is not None and isinstance(cell, str):
                 text = _clean_text(cell) or ""
                 # How each mark was used: compare with the two possible readings of the cell.
@@ -283,7 +283,13 @@ def _coerce(df: pd.DataFrame, columns: list, comma_thousands: bool = True):
     return df, skipped, notes
 
 
-def _skipped_note(cells: list[str]) -> str:
+#: Words in an inhibitor column that mean "no inhibitor" (compared in lower case).
+CONTROL_WORDS = {"control", "ctrl", "none", "no inhibitor", "no", "vehicle", "dmso", "untreated",
+                 "-", "–", "—", "n/a", "na", "0 (control)"}
+
+
+def _skipped_note(cells: list[tuple]) -> str:
+    cells = [f"row {row} '{name}': {text!r}" for row, name, text in cells]
     shown = "; ".join(cells[:5]) + (f"; and {len(cells) - 5} more" if len(cells) > 5 else "")
     return (f"{len(cells)} cell{'s' if len(cells) != 1 else ''} could not be read as a number and "
             f"{'were' if len(cells) != 1 else 'was'} left out ({shown}). Cells must hold plain numbers "
@@ -340,6 +346,24 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
     df, skipped, read_notes = _coerce(df, known + replicate_cols, df.attrs.get("comma_thousands", True))
     notes.extend(read_notes)
 
+    # Inhibitor cells with a word that means "no inhibitor" are 0. Any other text (e.g. '5 uM', a typo)
+    # is NOT a control: that row is left out and named in the note, so it cannot pose as 0.
+    controls = 0
+    if "inhibitor" in df.columns:
+        unreadable = []
+        for cell in skipped.get("inhibitor", []):
+            if cell[2].lower() in CONTROL_WORDS:
+                df.loc[cell[0], "inhibitor"] = 0.0
+                controls += 1
+            else:
+                unreadable.append(cell)
+        if unreadable:
+            skipped["inhibitor"] = unreadable
+        else:
+            skipped.pop("inhibitor", None)
+        df["_unreadable_inhibitor"] = False
+        df.loc[[cell[0] for cell in unreadable], "_unreadable_inhibitor"] = True
+
     if replicate_cols:
         # Wide -> long: one row per replicate measurement.
         target = "response" if "dose" in df.columns else "rate"
@@ -358,18 +382,24 @@ def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:
     df = df.dropna(how="all")
     response = "response" if "dose" in df.columns else "rate"
     if response in df.columns:
-        missing = int(df[response].isna().sum())
+        # Rows whose response cell held unreadable text are named in the note about those cells.
+        missing = max(0, int(df[response].isna().sum())
+                      - (len(skipped.get(response, [])) if not replicate_cols else 0))
         if missing and replicate_cols:
             df = df[df[response].notna()]  # empty replicate cells: nothing was measured there
         elif missing:
             notes.append(f"{missing} row{'s have' if missing != 1 else ' has'} no {response} value and "
                          f"{'are' if missing != 1 else 'is'} not used.")
-    if "inhibitor" in df.columns and (df["inhibitor"] > 0).any() and df["inhibitor"].isna().any():
-        count = int(df["inhibitor"].isna().sum())
-        df["inhibitor"] = df["inhibitor"].fillna(0.0)
-        skipped.pop("inhibitor", None)
-        notes.append(f"{count} empty or text cell{'s' if count != 1 else ''} in the inhibitor column "
-                     "(e.g. 'control' or 'none') were taken as 0, i.e. no inhibitor.")
+    if "inhibitor" in df.columns:
+        empty = df["inhibitor"].isna() & ~df["_unreadable_inhibitor"].astype(bool)
+        if (df["inhibitor"] > 0).any() and empty.any():
+            df.loc[empty, "inhibitor"] = 0.0
+            controls += int(empty.sum())
+        df = df.drop(columns="_unreadable_inhibitor")
+        if controls:
+            notes.append(f"{controls} cell{'s' if controls != 1 else ''} in the inhibitor column "
+                         f"{'were' if controls != 1 else 'was'} empty or said 'control' (or 'none', 'vehicle'), "
+                         f"and {'were' if controls != 1 else 'was'} taken as 0, i.e. no inhibitor.")
     cells = [c for col_cells in skipped.values() for c in col_cells]
     if cells:
         notes.append(_skipped_note(cells))
@@ -469,8 +499,9 @@ def _table(rows: list[list], notes: list[str], header: int | None = None) -> pd.
         if _is_known(name):
             if _key(name) in seen_keys:
                 first = seen_keys[_key(name)]
-                same = f"'{name}'" if first == name else f"'{first}' and '{name}'"
-                raise ValueError(f"The column name {same} appears more than once (ignoring capitals and units). "
+                same = "" if first == name else f" (as '{first}' and '{name}')"
+                raise ValueError(f"The column name '{name}' appears more than once{same}, ignoring capitals and "
+                                 "units. "
                                  "Give each column its own name (e.g. rep1, rep2, rep3).")
             seen_keys[_key(name)] = name
         elif name in seen:

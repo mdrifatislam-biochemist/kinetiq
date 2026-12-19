@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from .fitting import FitResult  # noqa: E402
-from .formatting import format_pm, model_label, param_label, pretty_unit  # noqa: E402
+from .formatting import format_pm, model_label, param_label, pretty_unit, true_minus  # noqa: E402
 
 __all__ = ["plot_fit", "PALETTE"]
 
@@ -199,12 +199,13 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
         text = pretty_unit((units or {}).get(column, "")) if column else ""
         return f" {text}" if text else ""
 
-    lines = [f"{param_label(p)} = {format_pm(v, result.stderr[p]).replace('-', MINUS)}{unit(p)}"
+    lines = [f"{param_label(p)} = {true_minus(format_pm(v, result.stderr[p]))}{unit(p)}"
              for p, v in result.params.items()]
     lines.append(f"$R^2$ = {result.r_squared:.4f}")
     if weighted:
         lines.append(f"weighting: {result.weighting.replace('y2', 'Y²').replace('y', 'Y')}")
-    lines.append("(± standard error)")
+    if np.isfinite(list(result.stderr.values())).any():
+        lines.append("(± standard error)")
     # Put the box in the corner that hides the fewest points of the data and curves: first choice the
     # lower corner a typical curve leaves empty (lower-left for a falling dose-response curve).
     p = result.params

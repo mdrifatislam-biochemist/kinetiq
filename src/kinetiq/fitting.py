@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, stats
 
-from .formatting import percent, pretty_unit
+from .formatting import param_label, percent, pretty_unit, true_minus
 from .models import Model, get_model
 
 __all__ = ["FitResult", "fit", "compare_models", "check_settings", "as_data_dict", "WEIGHTINGS",
@@ -511,20 +511,25 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                     f"Even with {how} the scatter still grows with the response "
                     f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); {advice}."
                 )
-        plateau_at_zero = model.kind == "dose-response" and min(params["bottom"], params["top"]) <= 0
+        # A plateau at or near zero (within the floor the weights use) gives the points there huge weights.
+        plateau_at_zero = model.kind == "dose-response" and \
+            min(params["bottom"], params["top"]) <= 1e-3 * float(np.max(np.abs(fitted)))
         if weighting in ("1/y", "1/y2") and np.max(fitted) < 0:
             msgs.append(
                 f"The fitted curve is negative everywhere ({np.min(fitted):.3g} to {np.max(fitted):.3g}). "
                 f"{shown} weighting assumes positive measurements whose scatter grows with their size; "
                 "enter the responses as positive numbers (e.g. % activity), or use no weighting.")
         elif weighting in ("1/y", "1/y2") and plateau_at_zero:
-            low_name = "bottom" if params["bottom"] <= params["top"] else "top"
+            low_name = "bottom" if params["bottom"] <= params["top"] else "top"  # always bottom after _orient
+            low = true_minus(f"{params[low_name]:.3g}")
             msgs.append(
-                f"A plateau of the curve is at or below zero ({low_name} = {params[low_name]:.3g}), so "
+                "A plateau of the curve is at or below zero, or very close to it "
+                f"({param_label(low_name, text=True)} = {low}{unit(_response_column(model))}), so "
                 f"{shown} weighting gives the points near zero almost unlimited weight and distorts "
                 "the fit. Relative weighting needs a response that stays positive: use no weighting "
                 "here, or check whether background subtraction pushed values below zero."
             )
+        # Not reachable with the built-in models (their curves cannot cross zero), but a custom Model can.
         elif weighting in ("1/y", "1/y2") and np.min(fitted) < 0 < np.max(fitted):
             msgs.append(
                 f"The fitted curve crosses zero (it goes down to {np.min(fitted):.3g}), so {shown} "
@@ -545,9 +550,10 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
                     "cannot be pinned down. Measure at more concentrations.")
     for p, v in params.items():
         se = stderr[p]
+        name = param_label(p, text=True)  # "Hill slope", "K0.5": the names the app and report show
         if not np.isfinite(se):
             msgs.append(
-                f"{p} cannot be determined from these data: changing it hardly changes the fitted "
+                f"{name} cannot be determined from these data: changing it hardly changes the fitted "
                 f"curve, so no standard error is reported. "
                 f"The model has more parameters than the data can support; prefer a simpler model."
             )
@@ -555,14 +561,14 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
         # Relative error only makes sense for strictly positive parameters
         # (not for e.g. the 'bottom' plateau, which can legitimately be ~0).
         if np.isfinite(se) and model.lower[i] >= 0 and v != 0 and abs(se / v) > 0.5:
-            msgs.append(f"{p} is poorly determined (standard error is {abs(se / v):.0%} of the estimate).")
+            msgs.append(f"{name} is poorly determined (standard error is {abs(se / v):.0%} of the estimate).")
         # A constant far beyond the tested concentrations means "no detectable effect".
         column = model.units_like.get(p)
         if column in ("substrate", "inhibitor", "dose") and column in data and p not in ("Km", "K_half", "IC50"):
             top = float(np.max(data[column]))
             if top > 0 and v > 100 * top:
                 msgs.append(
-                    f"{p} ({v:.3g}{unit(column)}) is far above the highest tested {column} concentration "
+                    f"{name} ({v:.3g}{unit(column)}) is far above the highest tested {column} concentration "
                     f"({top:.3g}{unit(column)}): "
                     f"the effect it describes is not detectable in these data, so a simpler model is "
                     f"probably more appropriate."
@@ -572,7 +578,7 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             top = float(np.max(data[column]))
             if 2 * top < v <= 100 * top:
                 msgs.append(
-                    f"Note: {p} ({v:.3g}{unit(column)}) is {v / top:.1f} times the highest tested {column} "
+                    f"Note: {name} ({v:.3g}{unit(column)}) is {v / top:.1f} times the highest tested {column} "
                     f"concentration ({top:.3g}{unit(column)}). It is still determined by the data, but its upper "
                     f"limit is uncertain; measuring at higher concentrations would narrow it."
                 )
@@ -582,21 +588,28 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
         else:
             hits = [(label, bound) for name, label, bound in at_bound if name == p]
         for label, bound in hits:
-            msgs.append(f"{p} hit its {label} bound ({bound:g}); the model may not suit the data.")
+            msgs.append(f"{name} hit its {label} bound ({bound:g}); the model may not suit the data.")
     # Classic experimental-design check: substrate range should bracket Km.
     for p in ("Km", "K_half"):
+        name = param_label(p, text=True)
         if p in params and "substrate" in data:
             s_max = float(np.max(data["substrate"]))
             if params[p] > s_max:
                 msgs.append(
-                    f"{p} ({params[p]:.3g}{unit('substrate')}) is above the highest substrate concentration "
-                    f"({s_max:.3g}{unit('substrate')}); Vmax and {p} are extrapolated. Consider measuring at "
-                    f"higher substrate concentrations (ideally up to 5-10 x {p})."
+                    f"{name} ({params[p]:.3g}{unit('substrate')}) is above the highest substrate concentration "
+                    f"({s_max:.3g}{unit('substrate')}); Vmax and {name} are extrapolated. Consider measuring at "
+                    f"higher substrate concentrations (ideally up to 5-10 x {name})."
                 )
     if "IC50" in params and "dose" in data:
         doses = data["dose"][data["dose"] > 0]
         if doses.size and not (doses.min() <= params["IC50"] <= doses.max()):
-            msgs.append("IC50 lies outside the tested concentration range; it is extrapolated.")
+            below = params["IC50"] < doses.min()
+            edge = float(doses.min() if below else doses.max())
+            msgs.append(
+                f"IC50 ({params['IC50']:.3g}{unit('dose')}) is {'below the lowest' if below else 'above the highest'} "
+                f"tested concentration ({edge:.3g}{unit('dose')}), so it is extrapolated and one plateau of the "
+                f"curve is not measured. Measure at {'lower' if below else 'higher'} concentrations so that the "
+                "curve reaches both plateaus.")
     return msgs
 
 
@@ -784,8 +797,8 @@ def fit(
         if undetermined:
             for p in undetermined:
                 ci_values[p] = (np.nan, np.nan)
-            names = undetermined[0] if len(undetermined) == 1 else \
-                ", ".join(undetermined[:-1]) + " and " + undetermined[-1]
+            shown = [param_label(p, text=True) for p in undetermined]
+            names = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
             extra_notes.append(
                 f"{names} cannot be determined from these data, so the bootstrap refits (which start from "
                 f"the best fit) cannot show {'their' if len(undetermined) > 1 else 'its'} real uncertainty; "
@@ -813,9 +826,9 @@ def fit(
         for i, p in enumerate(model.params):
             if model.lower[i] >= 0 and ci_values[p][0] < 0:
                 extra_notes.append(
-                    f"The asymptotic interval for {p} goes below zero, which is impossible for this "
-                    "parameter: a symmetric interval cannot describe its uncertainty here. Use profile "
-                    "or bootstrap intervals instead (the Confidence intervals setting in the app, "
+                    f"The asymptotic interval for {param_label(p, text=True)} goes below zero, which is "
+                    "impossible for this parameter: a symmetric interval cannot describe its uncertainty "
+                    "here. Use profile or bootstrap intervals instead (the Confidence intervals setting in the app, "
                     "--ci profile on the command line, or ci='profile' in Python)."
                 )
 

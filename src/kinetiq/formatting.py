@@ -53,7 +53,7 @@ def format_se(se: float) -> str:
     if se is None or not math.isfinite(se):
         return NOT_DETERMINED
     if _use_scientific(se):
-        return f"{se:.2g}"
+        return f"{se:.1e}"  # two significant figures, also when the second is 0 (9.0e-07)
     decimals = _decimals_for(se) if se > 0 else 0
     if decimals <= 0:
         return f"{round(se, decimals):.0f}"
@@ -63,8 +63,39 @@ def format_se(se: float) -> str:
 def format_pm(value: float, se: float) -> str:
     """'184.1 ± 6.2' with matching decimal places, or '2.1e+09 (not determined)'."""
     if se is None or not math.isfinite(se):
-        return f"{value:.3g} ({NOT_DETERMINED})"
+        return f"{format_value(value)} ({NOT_DETERMINED})"
     return f"{format_value(value, se)} ± {format_se(se)}"
+
+
+def format_interval(low: float, high: float, se: float | None = None, missing: str = "—") -> tuple[str, str]:
+    """Both limits of a confidence interval, with the same number of decimals.
+
+    The decimals are those of the standard error (two significant figures), or more if a limit
+    needs them to keep two significant figures itself, so a small limit never turns into 0 and
+    the two limits never differ in precision (not "−1.75 to 8.1"). Without a standard error, or
+    in scientific notation, each limit gets four significant figures. Minus signs are typographic.
+    """
+    finite = [b for b in (low, high) if b is not None and math.isfinite(b)]
+    scientific = se is None or not math.isfinite(se) or se <= 0 or _use_scientific(se) \
+        or any(_use_scientific(b) for b in finite)
+    decimals = None
+    if not scientific:
+        decimals = max([_decimals_for(se)] + [_decimals_for(b) for b in finite if b != 0])
+
+    def one(b):
+        if b is None or math.isnan(b):
+            return missing
+        if math.isinf(b):
+            return "∞" if b > 0 else "−∞"
+        if decimals is None:
+            text = f"{b:.4g}"
+        elif decimals <= 0:
+            text = f"{round(b, decimals):.0f}"
+        else:
+            text = f"{b:.{decimals}f}"
+        return true_minus(text)
+
+    return one(low), one(high)
 
 
 # -- names -------------------------------------------------------------------
@@ -90,7 +121,8 @@ PARAM_MEANING = {
     "Vmax": "the maximum rate, reached when the enzyme is saturated with substrate",
     "Km": "the substrate concentration that gives half the maximum rate",
     "K_half": "the substrate concentration that gives half the maximum rate",
-    "n": "the Hill coefficient: above 1 means cooperative binding, 1 means none",
+    "n": "the Hill coefficient: above 1 means positive cooperativity, 1 means none, and below 1 means "
+         "negative cooperativity or binding sites that differ (e.g. a mixture of isoenzymes)",
     "Ksi": "how strongly excess substrate inhibits (a lower value means stronger inhibition)",
     "Ki": "how tightly the inhibitor binds the free enzyme (a lower value means a stronger inhibitor)",
     "Kiu": "how tightly the inhibitor binds the enzyme–substrate complex (lower means stronger)",
@@ -99,6 +131,20 @@ PARAM_MEANING = {
     "bottom": "the lower plateau of the curve",
     "top": "the upper plateau of the curve",
 }
+#: Where a parameter means something different in one model.
+_MEANING_IN_MODEL = {
+    ("substrate_inhibition", "Vmax"): "the maximum rate the enzyme would reach without substrate inhibition "
+                                      "(the measured peak is lower)",
+    ("substrate_inhibition", "Km"): "the Michaelis constant; because excess substrate inhibits, the rate at "
+                                    "[S] = Km is somewhat below half of Vmax",
+}
+
+
+def param_meaning(model: str, name: str) -> str | None:
+    """One-line meaning of parameter ``name`` in ``model``, for readers without kinetics training."""
+    return _MEANING_IN_MODEL.get((model, name), PARAM_MEANING.get(name))
+
+
 _MODEL_NAMES = {
     "michaelis_menten": "Michaelis–Menten", "hill": "Hill (cooperative)",
     "substrate_inhibition": "Substrate inhibition", "competitive": "Competitive inhibition",
@@ -114,8 +160,8 @@ def param_label(name: str, html: bool = False, text: bool = False) -> str:
 
 
 def true_minus(text: str) -> str:
-    """Typographic minus signs in numbers ('= -5.3' -> '= −5.3'); exponents like 1e-5 stay as they are."""
-    return re.sub(r"(?<![\w.])-(?=\d)", "\u2212", text)
+    """Typographic minus signs in numbers: '= -5.3' -> '= −5.3', '1e-05' -> '1e−05'; hyphens in words stay."""
+    return re.sub(r"(?<![\w.])-(?=\d)|(?<=\de)-(?=\d)", "\u2212", text)
 
 
 def short_list(items, limit: int = 10, quote: str = "") -> str:

@@ -14,7 +14,16 @@ import numpy as np
 
 from . import __version__
 from .citation import DOI
-from .formatting import format_se, format_value, model_label, param_label, percent, pretty_unit
+from .formatting import (
+    format_interval,
+    format_se,
+    format_value,
+    model_label,
+    param_label,
+    percent,
+    pretty_unit,
+    true_minus,
+)
 
 _WEIGHTING = {
     "none": "with equal weights",
@@ -52,7 +61,7 @@ def _number(value: float, se: float) -> str:
         return "not determined"
     if np.isinf(value):
         return "∞" if value > 0 else "−∞"
-    return format_value(value, se).replace("-", "−")
+    return true_minus(format_value(value, se))
 
 
 def _parameter_list(res, units: dict) -> str:
@@ -64,17 +73,17 @@ def _parameter_list(res, units: dict) -> str:
         name = param_label(p, text=True)
         unit = f" {pretty_unit(units[column])}" if column and units.get(column) else ""
         if np.isfinite(se):
-            lo, hi = _number(low, se), _number(high, se)
+            lo, hi = format_interval(low, high, se, missing="not determined")
             sep = " to " if lo.startswith("−") or hi.startswith("−") else "–"
-            parts.append(f"{name} = {_number(value, se)} ± {format_se(se)}{unit} ({lo}{sep}{hi})")
+            parts.append(f"{name} = {_number(value, se)} ± {true_minus(format_se(se))}{unit} ({lo}{sep}{hi})")
         elif np.isfinite(low) or np.isfinite(high):
             # No standard error, but the interval method may still bound it on one side.
             # Both bounds with the same rule (4 significant figures), not one rounded more than the other.
             lo, hi = _number(low, None), _number(high, None)
-            parts.append(f"{name} = {format_value(value, None)}{unit} (not well determined by the data; "
+            parts.append(f"{name} = {true_minus(format_value(value, None))}{unit} (not well determined by the data; "
                          f"interval {lo} to {hi})")
         else:
-            parts.append(f"{name} = {format_value(value, None)}{unit} (not determined by the data)")
+            parts.append(f"{name} = {true_minus(format_value(value, None))}{unit} (not determined by the data)")
     return "; ".join(parts)
 
 
@@ -117,7 +126,7 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
             sentences.append(
                 "The models were compared with the corrected Akaike information criterion (AICc); the "
                 f"{_model_names([top['model']])} model had the lowest AICc "
-                f"(Akaike weight {top['akaike_weight']:.2f}).")
+                f"(Akaike weight {top['akaike_weight']:.3f}).")
             close = ranked.iloc[1:][ranked.iloc[1:]["delta_AICc"] < 2]
             if len(close):
                 plural = "models" if len(close) > 1 else "model"

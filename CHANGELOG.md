@@ -94,6 +94,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
   differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
   section in the README; complete docstrings for the public functions; Python 3.14 tested.
+- Eleventh review: text in the inhibitor column that is not a number or a word meaning "no
+  inhibitor" (e.g. '5 uM') is no longer read as 0 (an uninhibited control); that row is left out and
+  named in a note. One rounding rule for both limits of an interval, standard errors in scientific
+  notation keep two significant figures (9.0e-07), the Akaike weight has three decimals everywhere,
+  and true minus signs are used in exponents and in every output. Warnings use the displayed
+  parameter names (Hill slope, K0.5) and units; the IC50 warning says where IC50 lies and what to
+  measure; the plateau warning also covers a plateau just above zero. Unreadable response cells are
+  reported once. Scientific wording: the Hill coefficient below 1, Vmax and Km in the
+  substrate-inhibition model, and how weighted AICc is computed.
 - Tenth review (no problem found that changes a fitted number): changing a unit after pressing
   Analyse now marks the results out of date; true minus signs for negative AICc values and report
   numbers; the template hint disappears once a file is uploaded; the methods text uses readable
