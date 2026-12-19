@@ -68,7 +68,8 @@ def _parameter_list(res, units: dict) -> str:
             parts.append(f"{p} = {_number(value, se)} ± {format_se(se)}{unit} ({lo}{sep}{hi})")
         elif np.isfinite(low) or np.isfinite(high):
             # No standard error, but the interval method may still bound it on one side.
-            lo, hi = _number(low, abs(value)), _number(high, abs(value))
+            # Both bounds with the same rule (4 significant figures), not one rounded more than the other.
+            lo, hi = _number(low, None), _number(high, None)
             parts.append(f"{p} = {format_value(value, None)}{unit} (not well determined by the data; "
                          f"interval {lo} to {hi})")
         else:
@@ -149,6 +150,10 @@ def methods_text(results, comparison=None, units: dict | None = None, seed: int 
         else:
             sentences.append(f"None of the parameters could be determined from these data: "
                              f"{_parameter_list(best, units)}.")
+    if best.params.get("hill_slope", 0) < 0 and "IC50" in best.params:
+        sentences.append("The fitted hill_slope is negative, so the response rises with the dose (bottom is the "
+                         "lower plateau) and IC50 is the concentration of half-maximal effect, usually called "
+                         "EC50 for such curves.")
     if best.weighting in ("1/y", "1/y2"):
         sentences.append("Standard errors and confidence intervals were computed with the weights held at their "
                          "best-fit values.")

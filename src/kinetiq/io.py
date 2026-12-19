@@ -39,7 +39,7 @@ import pandas as pd
 
 from .formatting import pretty_unit
 
-__all__ = ["read_data", "normalise_columns", "to_number"]
+__all__ = ["read_data", "normalise_columns", "to_number", "sheet_names"]
 
 SYNONYMS = {
     "substrate": ["substrate", "s", "[s]", "substrate_concentration", "substrate_conc"],
@@ -190,10 +190,12 @@ def _column_decimal(kinds: dict[str, str], file_mark: str | None,
     comma, dot = "comma" in kinds, "dot" in kinds
     if (comma and dot) or (not comma and not dot and "ambiguous comma" in kinds and "ambiguous dot" in kinds):
         return "mixed", None  # see _read_mixed
+    # One mark settles the column; a value that could still be read the other way (1,109 next to 0.5
+    # could be 1109 or a mistyped 1.109) is returned as the example, so the reader is told.
     if comma and not dot:
-        return ",", None
+        return ",", kinds.get("ambiguous dot")
     if dot and not comma:
-        return ".", None
+        return ".", kinds.get("ambiguous comma")
     if "ambiguous comma" in kinds:
         mark = file_mark or ("." if comma_thousands else ",")
         return mark, kinds["ambiguous comma"]
@@ -525,9 +527,10 @@ def _excel_rows(path: Path, sheet) -> tuple[list[list], list[tuple[int, int, int
             book = pd.ExcelFile(path)
         except Exception as exc:  # xlrd raises its own error types for damaged files
             raise ValueError(_not_excel(path)) from exc
-        name = _sheet_name(book.sheet_names, sheet)
-        raw = pd.read_excel(book, sheet_name=name, header=None, dtype=object)
-        return raw.where(raw.notna(), None).values.tolist(), [], book.sheet_names, 0
+        with book:
+            names = list(book.sheet_names)
+            raw = pd.read_excel(book, sheet_name=_sheet_name(names, sheet), header=None, dtype=object)
+        return raw.where(raw.notna(), None).values.tolist(), [], names, 0
     import zipfile
 
     import openpyxl
@@ -554,6 +557,24 @@ def _excel_rows(path: Path, sheet) -> tuple[list[list], list[tuple[int, int, int
                         and rows[i][j] is None:
                     uncached += 1
     return rows, ranges, book.sheetnames, uncached
+
+
+def sheet_names(path: str | Path) -> list[str]:
+    """The sheet names of an Excel file (a plain ValueError if it cannot be opened as one)."""
+    path = Path(path)
+    try:
+        if path.suffix.lower() == ".xls":
+            with pd.ExcelFile(path) as book:
+                return list(book.sheet_names)
+        import openpyxl
+
+        book = openpyxl.load_workbook(path, read_only=True)
+        try:
+            return list(book.sheetnames)
+        finally:
+            book.close()
+    except Exception as exc:  # zipfile, openpyxl and xlrd each raise their own error types
+        raise ValueError(_not_excel(path)) from exc
 
 
 def _not_excel(path: Path) -> str:
@@ -612,7 +633,7 @@ def read_data(path: str | Path, sheet: str | int | None = None) -> pd.DataFrame:
         comma_thousands = used == ","  # commas split the cells, so a comma in a number groups thousands
     df = _table(rows, notes, header)
     if sheets and len(sheets) > 1 and not any(_is_known(c) for c in df.columns):
-        current = sheets[0] if sheet is None else sheet
+        current = _sheet_name(sheets, sheet)
         others = ", ".join(s for s in sheets if s != current)
         notes.append(f"No kinetiq columns were found on sheet '{current}'. This file also has the sheet(s) "
                      f"{others}: choose one with --sheet NAME on the command line, or with the Sheet menu "

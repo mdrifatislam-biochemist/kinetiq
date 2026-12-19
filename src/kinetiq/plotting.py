@@ -133,7 +133,8 @@ def plot_fit(result: FitResult, path: str | Path | None = None, *, units: dict |
     lines.append("(± standard error)")
     # Put the box in the empty lower corner: lower-left for a falling
     # dose-response curve, lower-right otherwise.
-    falling = model.kind == "dose-response" and result.params.get("hill_slope", 0) > 0
+    p = result.params
+    falling = model.kind == "dose-response" and (p.get("top", 0) - p.get("bottom", 0)) * p.get("hill_slope", 0) > 0
     ax.text(0.02 if falling else 0.98, 0.04, "\n".join(lines), transform=ax.transAxes, fontsize=8.5,
             color=TEXT, ha="left" if falling else "right", va="bottom",
             bbox={"boxstyle": "round,pad=0.4", "facecolor": "white", "edgecolor": GRID})

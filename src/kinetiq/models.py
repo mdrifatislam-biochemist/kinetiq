@@ -46,7 +46,10 @@ def michaelis_menten(S, Vmax, Km):
 def hill(S, Vmax, K_half, n):
     """Hill equation for cooperative enzymes: v = Vmax * S^n / (K_half^n + S^n)"""
     S = np.asarray(S, dtype=float)
-    return Vmax * S**n / (K_half**n + S**n)
+    # Written as Vmax / (1 + (K_half/S)^n): S^n alone overflows for large S or n.
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        ratio = np.where(S > 0, (K_half / np.where(S > 0, S, 1.0)) ** n, np.inf)
+        return Vmax / (1.0 + ratio)
 
 
 def substrate_inhibition(S, Vmax, Km, Ksi):
@@ -88,7 +91,7 @@ def four_parameter_logistic(x, bottom, top, IC50, hill_slope):
     a negative one gives an increasing curve (activation, EC50).
     """
     x = np.asarray(x, dtype=float)
-    with np.errstate(divide="ignore", invalid="ignore"):
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
         ratio = np.where(x > 0, x / IC50, 0.0)
         return bottom + (top - bottom) / (1.0 + ratio**hill_slope)
 

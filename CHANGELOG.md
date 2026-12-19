@@ -62,6 +62,20 @@ and the project uses [Semantic Versioning](https://semver.org/).
   mixed. In the app, failed models show why they failed and counts show no `NaN`; models that AICc
   cannot rank are not called "best" in the app or the report; the Methods text names the interval
   method when no standard error could be computed.
+- Sixth review: no bootstrap interval for a parameter the data cannot determine when its
+  refits only stayed near the best fit (a warning points to profile intervals); standard errors
+  more than 10,000 times the estimate count as undetermined; a plateau at exactly 0 is no longer
+  reported as undetermined; the 4PL curve is always reported with bottom as the lower plateau,
+  and a rising curve's IC50 is explained as an EC50 in the Methods text; a warning when there are
+  fewer different concentrations than parameters; `sigma` must be positive and finite, with one
+  value per row, and follows the rows that are left out; whole numbers only for bootstrap
+  resamples; profile intervals end at a bound the estimate sits on; both bounds of an interval
+  without a standard error are given to the same precision; "only one model could be fitted" is
+  no longer reported as "too few data points"; separate warnings for an all-negative curve with
+  relative weighting and for user-supplied sigma; a value like `1,109` next to dot decimals gets a
+  "could mean" note; the app reports damaged Excel files plainly and offers the sheets of `.xlsm`
+  files; the "no kinetiq columns" note names the sheet that was read; the Hill and 4PL equations
+  no longer overflow for extreme values; a real `.xls` file is now tested.
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).

@@ -71,12 +71,27 @@ def _check_columns(data: dict, model: Model) -> None:
         )
 
 
+def _rows_kept(data: dict, model: Model) -> np.ndarray:
+    """Rows with a number in every column the model needs."""
+    cols = (*model.variables, _response_column(model))
+    return np.all([np.isfinite(np.asarray(data[c], float)) for c in cols], axis=0)
+
+
 def _clean(data: dict, model: Model) -> dict:
     """Keep only the columns the model needs and drop rows with missing values."""
-    cols = (*model.variables, _response_column(model))
-    arrays = {c: np.asarray(data[c], float) for c in cols}
-    keep = np.all([np.isfinite(a) for a in arrays.values()], axis=0)
-    return {c: a[keep] for c, a in arrays.items()}
+    keep = _rows_kept(data, model)
+    return {c: np.asarray(data[c], float)[keep] for c in (*model.variables, _response_column(model))}
+
+
+def _check_sigma(sigma, rows: int) -> np.ndarray:
+    """User-supplied standard deviations: one positive, finite number per data row."""
+    sigma = np.asarray(sigma, float).ravel()
+    if sigma.size != rows:
+        raise ValueError(f"'sigma' needs one value per data row ({rows}); it has {sigma.size}.")
+    if not np.all(np.isfinite(sigma) & (sigma > 0)):
+        raise ValueError("Every 'sigma' value must be a positive, finite number (the standard deviation of "
+                         "that point); found zero, negative or missing values.")
+    return sigma
 
 
 def _check_values(data: dict, model: Model) -> None:
@@ -274,6 +289,23 @@ def _weighted_fit(model: Model, data: dict, start, scheme: str):
 # Fitting
 # ---------------------------------------------------------------------------
 
+def _orient(model: Model, popt) -> np.ndarray:
+    """The 4PL curve with bottom <= top.
+
+    y(x; bottom, top, IC50, h) is the same curve as y(x; top, bottom, IC50, -h), so a fit can end
+    with the plateaus swapped. kinetiq always reports bottom as the lower plateau: a positive
+    hill_slope is then a falling curve (inhibition) and a negative one a rising curve (activation).
+    """
+    names = list(model.params)
+    if not {"bottom", "top", "hill_slope"} <= set(names):
+        return popt
+    b, t, h = names.index("bottom"), names.index("top"), names.index("hill_slope")
+    popt = np.array(popt, float)
+    if popt[b] > popt[t]:
+        popt[b], popt[t], popt[h] = popt[t], popt[b], -popt[h]
+    return popt
+
+
 def _curve_fit(model: Model, data: dict, p0, sigma=None, maxfev: int = 20000):
     y = data[_response_column(model)]
     xdata = [data[v] for v in model.variables]
@@ -307,6 +339,13 @@ BOOTSTRAP_MAXFEV = 400
 #: fits where a constant has run off towards infinity have ratios near 1e-8.
 IDENTIFIABILITY_THRESHOLD = 1e-6
 
+#: A standard error more than this many times the parameter (in the rescaled units of the fit)
+#: means the data do not determine it.
+MAX_RELATIVE_SE = 1e4
+
+#: Smallest size used to scale a parameter in the identifiability check (rescaled units).
+SCALE_FLOOR = 1e-3
+
 
 def _covariance(model: Model, data: dict, popt, rss: float, sigma=None):
     """Parameter covariance matrix and a mask of unidentifiable parameters.
@@ -333,7 +372,10 @@ def _covariance(model: Model, data: dict, popt, rss: float, sigma=None):
         J[:, j] = (model.evaluate(data, up) - model.evaluate(data, down)) / (2 * step)
     if sigma is not None:
         J = J / np.asarray(sigma, float)[:, None]
-    scale = np.where(popt != 0, np.abs(popt), 1.0)
+    # Scale each column by the parameter's size, so the check does not depend on units. The data are
+    # already rescaled to numbers of order 1, so a floor keeps a parameter that is legitimately ~0
+    # (e.g. a plateau at exactly 0) from having its column, and so its information, scaled away.
+    scale = np.maximum(np.abs(popt), SCALE_FLOOR)
     _, sv, vt = np.linalg.svd(J * scale, full_matrices=False)
 
     unidentifiable = np.zeros(k, dtype=bool)
@@ -350,6 +392,9 @@ def _covariance(model: Model, data: dict, popt, rss: float, sigma=None):
     with np.errstate(divide="ignore", invalid="ignore"):
         inv_sq = np.where(sv > 0, 1.0 / sv**2, np.inf)
         cov = (vt.T * inv_sq) @ vt * residual_variance * np.outer(scale, scale)
+        # A direction just above the threshold can still give standard errors of 1e14 times the
+        # estimate: as useless as none, so those parameters are flagged too.
+        unidentifiable |= ~(np.sqrt(np.abs(np.diag(cov))) / scale <= MAX_RELATIVE_SE)
     return cov, unidentifiable
 
 
@@ -405,12 +450,18 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             else:
                 advice = ("try 1/Y² weighting" if weighting == "1/y" else
                           "check for outliers, or whether another model describes the data better")
+                how = "the supplied sigma values" if weighting == "custom" else f"{weighting} weighting"
                 msgs.append(
-                    f"Even with {weighting} weighting the scatter still grows with the response "
+                    f"Even with {how} the scatter still grows with the response "
                     f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); {advice}."
                 )
         plateau_at_zero = model.kind == "dose-response" and min(params["bottom"], params["top"]) <= 0
-        if weighting in ("1/y", "1/y2") and plateau_at_zero:
+        if weighting in ("1/y", "1/y2") and np.max(fitted) < 0:
+            msgs.append(
+                f"The fitted curve is negative everywhere ({np.min(fitted):.3g} to {np.max(fitted):.3g}). "
+                f"{weighting} weighting assumes positive measurements whose scatter grows with their size; "
+                "enter the responses as positive numbers (e.g. % activity), or use no weighting.")
+        elif weighting in ("1/y", "1/y2") and plateau_at_zero:
             low_name = "bottom" if params["bottom"] <= params["top"] else "top"
             msgs.append(
                 f"A plateau of the curve is at or below zero ({low_name} = {params[low_name]:.3g}), so "
@@ -427,6 +478,12 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             )
     if n < k + 3:
         msgs.append(f"Only {n} data points for {k} parameters; estimates will be very uncertain.")
+    levels = len({tuple(row) for row in np.column_stack([data[v] for v in model.variables])})
+    if levels < k:
+        what = (f"different {model.variables[0]} concentrations" if len(model.variables) == 1
+                else "different combinations of " + " and ".join(model.variables) + " concentrations")
+        msgs.append(f"Only {levels} {what} for {k} parameters: replicates do not help here, the curve "
+                    "cannot be pinned down. Measure at more concentrations.")
     for p, v in params.items():
         se = stderr[p]
         if not np.isfinite(se):
@@ -565,6 +622,7 @@ def fit(
     if sigma is not None and weights != "none":
         raise ValueError("Give either 'sigma' or 'weights', not both.")
     check_settings(confidence, ci, bootstrap)
+    bootstrap = int(bootstrap or 0)
     if ci is None:
         ci = "bootstrap" if bootstrap and bootstrap > 0 else "asymptotic"
     if ci == "bootstrap" and not bootstrap:
@@ -572,6 +630,8 @@ def fit(
 
     raw = as_data_dict(data)
     _check_columns(raw, model)
+    if sigma is not None:
+        sigma = _check_sigma(sigma, len(raw[_response_column(model)]))[_rows_kept(raw, model)]
     data = _clean(raw, model)
     if len(data[_response_column(model)]) == 0:
         needed = ", ".join((*model.variables, _response_column(model)))
@@ -614,6 +674,7 @@ def fit(
     except RuntimeError as exc:
         raise RuntimeError(f"The fit of '{model.name}' did not converge: {exc}") from exc
 
+    popt = _orient(model, popt)
     fitted = model.evaluate(data, popt)
     rss = float(np.sum((y - fitted) ** 2))
     weighted_rss = rss if sigma is None else float(np.sum(((y - fitted) / sigma) ** 2))
@@ -653,6 +714,22 @@ def fit(
                 if np.mean(col[np.isfinite(col)] > far) > tail:
                     high[j] = np.inf
         ci_values = {p: (float(lo), float(hi)) for p, lo, hi in zip(model.params, low, high, strict=True)}
+        # A parameter without a standard error whose bootstrap interval is still finite on both sides:
+        # the refits started from the best fit and stayed near it on a flat ridge, so their spread says
+        # nothing about it. Report no interval rather than a falsely narrow one. (A constant that ran
+        # off to a huge value is restarted from a guess, explores, and gets an open-ended interval.)
+        undetermined = [p for p, se in zip(model.params, stderr_arr, strict=True)
+                        if not np.isfinite(se) and np.all(np.isfinite(ci_values[p]))]
+        if undetermined:
+            for p in undetermined:
+                ci_values[p] = (np.nan, np.nan)
+            names = " and ".join(undetermined)
+            extra_notes.append(
+                f"{names} cannot be determined from these data, so the bootstrap refits (which start from "
+                f"the best fit) cannot show {'their' if len(undetermined) > 1 else 'its'} real uncertainty; "
+                f"no bootstrap interval is reported for {'them' if len(undetermined) > 1 else 'it'}. Profile "
+                "intervals (--ci profile on the command line, ci='profile' in Python) show how far the data "
+                f"limit {'them' if len(undetermined) > 1 else 'it'}.")
         n_ok = int(np.all(np.isfinite(samples), axis=1).sum())
         ci_method = f"bootstrap, expanded percentile ({n_ok}/{bootstrap} successful resamples)"
         if n - k < 3:
@@ -832,6 +909,9 @@ def _profile_ci(model, data, popt, sigma, weighted_rss, stderr, confidence):
                     break  # no crossing within a plausible range: unbounded
                 if hit_limit:
                     trial = limit + (1e-12 * max(1.0, abs(limit)) if direction < 0 else -1e-12 * max(1.0, abs(limit)))
+                    if direction * (trial - inside) <= 0:
+                        end = limit  # the estimate is (within 1e-12 of) the bound itself
+                        break
                 if profile_rss(trial) > threshold:
                     # Bisection between the last value inside and the first outside.
                     a, b = inside, trial
@@ -872,6 +952,9 @@ def check_settings(confidence=0.95, ci=None, bootstrap=0) -> None:
     if ci is not None and ci not in CI_METHODS:
         raise ValueError(f"Unknown confidence-interval method '{ci}'. Choose from: {', '.join(CI_METHODS)}")
     bootstrap = bootstrap or 0
+    if isinstance(bootstrap, bool) or not isinstance(bootstrap, (int, float, np.integer, np.floating)) \
+            or not float(bootstrap).is_integer():
+        raise ValueError(f"The number of bootstrap resamples must be a whole number (got {bootstrap!r}).")
     if bootstrap < 0:
         raise ValueError("The number of bootstrap resamples cannot be negative.")
     if 0 < bootstrap < MIN_BOOTSTRAP:
@@ -905,6 +988,8 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
     if needed:
         keep = np.all([np.isfinite(np.asarray(data[c], float)) for c in needed], axis=0)
         data = {c: np.asarray(a)[keep] for c, a in data.items()}
+        if fit_kwargs.get("sigma") is not None:
+            fit_kwargs = {**fit_kwargs, "sigma": _check_sigma(fit_kwargs["sigma"], keep.size)[keep]}
     results, rows = {}, []
     for model in models:
         try:

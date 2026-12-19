@@ -28,6 +28,7 @@ from .citation import AUTHOR, DOI, citation
 from .fitting import CI_METHODS, WEIGHTINGS, compare_models, fit
 from .formatting import format_se, format_value, model_label, percent, pretty_unit
 from .io import SYNONYMS, normalise_columns, read_data
+from .io import sheet_names as io_sheet_names
 from .methods import methods_text
 from .models import MODEL_FAMILIES, MODELS
 from .plotting import plot_fit
@@ -161,6 +162,14 @@ def _read_upload(upload, sheet) -> pd.DataFrame:
     return df
 
 
+def sheet_names(name: str, raw: bytes) -> list[str]:
+    """Sheet names of an uploaded Excel file, with kinetiq's plain message if it is damaged."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / Path(name).name
+        path.write_bytes(raw)
+        return io_sheet_names(path)
+
+
 def data_input() -> pd.DataFrame | None:
     """Sidebar controls that produce a normalised data frame (or None)."""
     side_step(1, "Your data")
@@ -168,14 +177,14 @@ def data_input() -> pd.DataFrame | None:
                             label_visibility="collapsed", key="data_mode")
 
     if mode == "Upload a file":
-        upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xls"])
+        upload = st.sidebar.file_uploader("CSV, TSV or Excel file", type=["csv", "tsv", "txt", "xlsx", "xlsm", "xls"])
         st.sidebar.caption("No file yet? Download a template under *How should my file look?* on the right, "
                            "fill in your numbers in Excel and save it (as .xlsx or .csv).")
         if upload is None:
             return None
         sheet = None
-        if Path(upload.name).suffix.lower() in {".xlsx", ".xls"}:
-            sheets = pd.ExcelFile(io.BytesIO(upload.getvalue())).sheet_names
+        if Path(upload.name).suffix.lower() in {".xlsx", ".xlsm", ".xls"}:
+            sheets = sheet_names(upload.name, upload.getvalue())
             if len(sheets) > 1:
                 sheet = st.sidebar.selectbox("Sheet", sheets)
         return _read_upload(upload, sheet)
@@ -332,8 +341,24 @@ def best_label(comparison: pd.DataFrame) -> str:
     return "Best model" if np.isfinite(comparison.iloc[0]["akaike_weight"]) else "Model shown"
 
 
+def unranked_message(comparison: pd.DataFrame) -> str:
+    """Why the models could not be ranked: other models failed, or too few points for AICc."""
+    fitted = comparison["error"].isna() if "error" in comparison else pd.Series(True, index=comparison.index)
+    if fitted.sum() < 2:
+        failed = [model_label(m) for m in comparison.loc[~fitted, "model"]]
+        return (f"Only {model_label(comparison.iloc[0]['model'])} could be fitted, so there is nothing to compare it "
+                f"with ({', '.join(failed)} could not be fitted: see the Note column below).")
+    return ("Too few data points to compare the models (AICc needs more points than parameters + 2). "
+            "Measure at more concentrations.")
+
+
 def comparison_table(comparison: pd.DataFrame) -> pd.DataFrame:
-    errors = comparison["error"] if "error" in comparison else pd.Series([np.nan] * len(comparison))
+    comparison = comparison.reindex(columns=[*comparison.columns, *(
+        c for c in ("n_params", "R2", "AICc", "delta_AICc", "akaike_weight", "n_warnings", "error")
+        if c not in comparison)])
+    comparison = comparison.astype({c: float for c in ("n_params", "R2", "AICc", "delta_AICc", "akaike_weight",
+                                                       "n_warnings")})
+    errors = comparison["error"]
     table = pd.DataFrame({
         "Model": comparison["model"].map(model_label),
         "Parameters": comparison["n_params"].map(_count),
@@ -401,8 +426,7 @@ def show_results(results, comparison, units, files: dict[str, bytes], command: s
             st.caption("Best model = lowest AICc. The Akaike weight is its share of the evidence among the models "
                        "compared (0 to 1); it does not prove the mechanism.")
         else:
-            st.warning("Too few data points to compare the models (AICc needs more points than parameters + 2). "
-                       "Measure at more concentrations.")
+            st.warning(unranked_message(comparison))
         close = comparison.iloc[1:][comparison.iloc[1:]["delta_AICc"] < 2]
         if len(close):
             names = ", ".join(model_label(m) for m in close["model"])

@@ -208,8 +208,13 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
             click.secho(f"\nBest model by AICc: {best['model']} (Akaike weight {best['akaike_weight']:.2f})",
                         bold=True)
         else:
-            click.secho(f"\nToo few data points to rank the models by AICc (it needs more points than "
-                        f"parameters + 2); showing {best['model']}. Measure at more concentrations.", bold=True)
+            failed = comparison["model"][comparison["error"].notna()] if "error" in comparison else []
+            if len(comparison) - len(failed) < 2:
+                click.secho(f"\nOnly {best['model']} could be fitted, so there is nothing to compare it with "
+                            f"({', '.join(failed)} could not be fitted: see model_comparison.csv).", bold=True)
+            else:
+                click.secho(f"\nToo few data points to rank the models by AICc (it needs more points than "
+                            f"parameters + 2); showing {best['model']}. Measure at more concentrations.", bold=True)
 
     from .methods import methods_text
 
