@@ -5,7 +5,7 @@
 [![Tests](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml/badge.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mdrifatislam-biochemist/kinetiq/blob/main/notebooks/kinetiq_colab.ipynb)
-[![PyPI](https://img.shields.io/pypi/v/kinetiq)](https://pypi.org/project/kinetiq/)
+[![PyPI](https://img.shields.io/pypi/v/kinetiq?cacheSeconds=3600)](https://pypi.org/project/kinetiq/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337053.svg)](https://doi.org/10.5281/zenodo.25337053)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
