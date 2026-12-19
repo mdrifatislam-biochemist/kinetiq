@@ -6,6 +6,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+The point-and-click app and the Windows program, plus fifteen rounds of external review. Most fixes
+make lab files read more safely and messages clearer; the validation against published and
+reference results still passes. The app needs Streamlit 1.49 or newer.
+
 ### Added
 - **Point-and-click app** (`kinetiq app`, after `pip install "kinetiq[app]"`): upload a file, pick an
   example or type the data in; choose model, weighting and interval method from menus; see the model
@@ -27,6 +33,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   results, card-style sections (`kinetiq/templates/app.css`).
 - `kinetiq app` opens the browser itself (also under WSL, through Windows) and skips Streamlit's
   first-run e-mail question; `--no-browser` turns the browser opening off.
+- Issue forms (bug report, feature request, question) and a pull-request checklist.
 
 ### Fixed
 - **Results no longer depend on the units.** With concentrations in mol/L (e.g. 1e-9 M) or rates in M/s
@@ -173,9 +180,6 @@ These were found by an external QA review of the Windows installer and app (Dece
   file after `pip install`, and mentions the blank-point rule and the ADH validation.
 - GitHub Actions updated to their current versions (Node.js 24); the release workflow can be run
   by hand to build and test the package without publishing.
-
-### Added
-- Issue forms (bug report, feature request, question) and a pull-request checklist.
 
 ## [0.2.2] - 2026-12-17
 

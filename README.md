@@ -205,7 +205,7 @@ table, fits = kinetiq.compare_models(data, ["michaelis_menten", "hill", "substra
 
 ## Project status and roadmap
 
-kinetiq is in early development (v0.2). See [docs/ROADMAP.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/docs/ROADMAP.md) for planned
+kinetiq is in early development (v0.3). See [docs/ROADMAP.md](https://github.com/mdrifatislam-biochemist/kinetiq/blob/main/docs/ROADMAP.md) for planned
 features and the path to a peer-reviewed release.
 
 ## Getting help

@@ -6,7 +6,7 @@ authors:
   - family-names: Islam
     given-names: Md Rifat
     orcid: "https://orcid.org/0009-0006-3266-4938"
-version: 0.2.2
+version: 0.3.0
 doi: "10.5281/zenodo.25337053"
 identifiers:
   - type: doi
@@ -15,7 +15,7 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.25344114"
     description: "Zenodo archive of version 0.2.2"
-date-released: 2026-12-17
+date-released: 2026-12-19
 license: MIT
 repository-code: "https://github.com/mdrifatislam-biochemist/kinetiq"
 keywords:
