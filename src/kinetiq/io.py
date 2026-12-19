@@ -32,6 +32,7 @@ from __future__ import annotations
 import csv
 import io as _io
 import re
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -524,10 +525,11 @@ def _excel_rows(path: Path, sheet) -> tuple[list[list], list[tuple[int, int, int
     formula cells have no saved result."""
     if path.suffix.lower() == ".xls":
         try:
-            book = pd.ExcelFile(path)
+            book = _xls_book(path)
         except Exception as exc:  # xlrd raises its own error types for damaged files
             raise ValueError(_not_excel(path)) from exc
-        with book:
+        with book, warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message=".*xlrd.*deprecated")
             names = list(book.sheet_names)
             raw = pd.read_excel(book, sheet_name=_sheet_name(names, sheet), header=None, dtype=object)
         return raw.where(raw.notna(), None).values.tolist(), [], names, 0
@@ -564,7 +566,7 @@ def sheet_names(path: str | Path) -> list[str]:
     path = Path(path)
     try:
         if path.suffix.lower() == ".xls":
-            with pd.ExcelFile(path) as book:
+            with _xls_book(path) as book:
                 return list(book.sheet_names)
         import openpyxl
 
@@ -575,6 +577,18 @@ def sheet_names(path: str | Path) -> list[str]:
             book.close()
     except Exception as exc:  # zipfile, openpyxl and xlrd each raise their own error types
         raise ValueError(_not_excel(path)) from exc
+
+
+def _xls_book(path: Path) -> pd.ExcelFile:
+    """An old-style .xls workbook: read with calamine if it is installed, else with xlrd (whose
+    deprecation notice in newer pandas is not the user's concern)."""
+    import importlib.util
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*xlrd.*deprecated")
+        if importlib.util.find_spec("python_calamine"):
+            return pd.ExcelFile(path, engine="calamine")
+        return pd.ExcelFile(path)
 
 
 def _not_excel(path: Path) -> str:

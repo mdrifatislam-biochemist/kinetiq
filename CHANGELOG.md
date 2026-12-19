@@ -76,6 +76,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   "could mean" note; the app reports damaged Excel files plainly and offers the sheets of `.xlsm`
   files; the "no kinetiq columns" note names the sheet that was read; the Hill and 4PL equations
   no longer overflow for extreme values; a real `.xls` file is now tested.
+- Seventh review: bootstrap resamples of the 4PL curve keep bottom as the lower plateau, so
+  plateaus are never mixed in the intervals; the app shows the file's notes (e.g. "the data are on
+  another sheet") before saying the columns are missing; the command line stops with a plain
+  message, without trying any fit, when no kinetiq columns are found; `sigma` must be one column
+  of numbers; blanks at [S] = 0 no longer count as a tested concentration; clearer wording for
+  parameters that cannot be determined, and "not determined" instead of "— – —" in the app;
+  weightings are always written 1/Y and 1/Y²; no scatter warning for an exact curve; .xls files
+  are read without a pandas deprecation notice (with calamine when installed).
 - Clear messages instead of nonsense fits for log10 doses, negative or all-zero concentrations and
   negative rates; all compared models are fitted to the same points.
 - The report and app no longer crash when R² or AICc cannot be calculated (all-zero rates, very few points).

@@ -326,7 +326,8 @@ def parameter_table(res, units: dict) -> pd.DataFrame:
             "Parameter": p,
             "Estimate": format_value(value, se),
             "Std. error": format_se(se) if np.isfinite(se) else "not determined",
-            f"{percent(res.confidence)}% CI": f"{_ci_text(low, se)} – {_ci_text(high, se)}",
+            f"{percent(res.confidence)}% CI": "not determined" if np.isnan(low) and np.isnan(high)
+            else f"{_ci_text(low, se)} – {_ci_text(high, se)}",
             "Unit": unit,
         })
     return pd.DataFrame(rows)
@@ -536,6 +537,10 @@ def main():
         footer()
         return
 
+    # Notes first: one of them may be the reason the columns are missing (e.g. "the data are on
+    # another sheet: choose it in the Sheet menu").
+    for note in df.attrs.get("notes", []):
+        st.info(note)
     problem = check_columns(df)
     if problem:
         st.error(problem)
@@ -545,8 +550,6 @@ def main():
     family = detect_family(df)
     units = df.attrs.get("units", {})
     source = df.attrs.get("source", "data")
-    for note in df.attrs.get("notes", []):
-        st.info(note)
     response = "response" if family == "dose-response" else "rate"
     measured = int(pd.to_numeric(df[response], errors="coerce").notna().sum())
     with st.expander(f"Data: {source} · {measured} measurements · detected: {FAMILY_LABELS[family]}"):

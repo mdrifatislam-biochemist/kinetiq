@@ -168,6 +168,12 @@ def fit_command(data, models, weights, ci_method, bootstrap, seed, confidence, s
     units = df.attrs.get("units", {})
 
     if not models:
+        if not ({"substrate", "rate"} <= set(df.columns) or {"dose", "response"} <= set(df.columns)):
+            raise click.ClickException(
+                "kinetiq could not find the columns it needs (columns found: "
+                f"{', '.join(map(str, df.columns)) or 'none'}). Name them for example 'substrate (uM)' and "
+                "'rate (nmol/min)' (add 'inhibitor (uM)' for inhibition), or 'concentration' and 'response' "
+                "for dose-response.")
         family = _auto_family(df)
         models = MODEL_FAMILIES[family]
         article = "an" if family[0] in "aeiou" else "a"

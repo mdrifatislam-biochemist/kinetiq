@@ -85,7 +85,14 @@ def _clean(data: dict, model: Model) -> dict:
 
 def _check_sigma(sigma, rows: int) -> np.ndarray:
     """User-supplied standard deviations: one positive, finite number per data row."""
-    sigma = np.asarray(sigma, float).ravel()
+    raw = np.asarray(sigma)
+    if raw.dtype.kind not in "iuf":  # not True/False, text or objects
+        raise ValueError("'sigma' must hold numbers: the standard deviation of each data point.")
+    if raw.ndim == 2 and raw.shape[1] == 1:
+        raw = raw[:, 0]
+    if raw.ndim != 1:
+        raise ValueError(f"'sigma' must be a single column of numbers, one per data row; it has shape {raw.shape}.")
+    sigma = raw.astype(float)
     if sigma.size != rows:
         raise ValueError(f"'sigma' needs one value per data row ({rows}); it has {sigma.size}.")
     if not np.all(np.isfinite(sigma) & (sigma > 0)):
@@ -423,8 +430,9 @@ def _blank_note(count: int, weighting: str) -> list[str]:
     if not count:
         return []
     points = "point with [S] = 0 was" if count == 1 else "points with [S] = 0 were"
+    shown = {"1/y": "1/Y", "1/y2": "1/Y²"}.get(weighting, weighting)
     return [
-        f"{count} {points} left out of the {weighting}-weighted fit: the "
+        f"{count} {points} left out of the {shown}-weighted fit: the "
         "predicted rate there is zero, so relative weighting would give them almost infinite "
         "weight, and they carry no information about the parameters. Use weights='none' to "
         "keep them, or subtract blanks before fitting."
@@ -436,8 +444,12 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
     """Plain-language warnings about fits that should not be trusted blindly."""
     msgs = []
     n, k = len(data[_response_column(model)]), len(params)
+    observed = data[_response_column(model)]
+    shown = {"1/y": "1/Y", "1/y2": "1/Y²"}.get(weighting, weighting)
     if fitted is not None:
-        het = _heteroscedasticity(fitted, data[_response_column(model)] - fitted, sigma)
+        # Residuals at rounding level (an exact curve) have no scatter to judge.
+        exact = np.max(np.abs(observed - fitted)) <= 1e-9 * max(float(np.max(np.abs(observed))), 1e-300)
+        het = None if exact else _heteroscedasticity(fitted, observed - fitted, sigma)
         if het and het[0] > 0 and het[1] < 0.05:
             rho, pval = het
             if weighting == "none":
@@ -450,7 +462,7 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
             else:
                 advice = ("try 1/Y² weighting" if weighting == "1/y" else
                           "check for outliers, or whether another model describes the data better")
-                how = "the supplied sigma values" if weighting == "custom" else f"{weighting} weighting"
+                how = "the supplied sigma values" if weighting == "custom" else f"{shown} weighting"
                 msgs.append(
                     f"Even with {how} the scatter still grows with the response "
                     f"(Spearman rho = {rho:.2f}, {_fmt_p(pval)}); {advice}."
@@ -459,26 +471,29 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
         if weighting in ("1/y", "1/y2") and np.max(fitted) < 0:
             msgs.append(
                 f"The fitted curve is negative everywhere ({np.min(fitted):.3g} to {np.max(fitted):.3g}). "
-                f"{weighting} weighting assumes positive measurements whose scatter grows with their size; "
+                f"{shown} weighting assumes positive measurements whose scatter grows with their size; "
                 "enter the responses as positive numbers (e.g. % activity), or use no weighting.")
         elif weighting in ("1/y", "1/y2") and plateau_at_zero:
             low_name = "bottom" if params["bottom"] <= params["top"] else "top"
             msgs.append(
                 f"A plateau of the curve is at or below zero ({low_name} = {params[low_name]:.3g}), so "
-                f"{weighting} weighting gives the points near zero almost unlimited weight and distorts "
+                f"{shown} weighting gives the points near zero almost unlimited weight and distorts "
                 "the fit. Relative weighting needs a response that stays positive: use no weighting "
                 "here, or check whether background subtraction pushed values below zero."
             )
         elif weighting in ("1/y", "1/y2") and np.min(fitted) < 0 < np.max(fitted):
             msgs.append(
-                f"The fitted curve crosses zero (it goes down to {np.min(fitted):.3g}), so {weighting} "
+                f"The fitted curve crosses zero (it goes down to {np.min(fitted):.3g}), so {shown} "
                 "weighting gives the points near zero almost unlimited weight and distorts the fit. "
                 "Relative weighting needs a response that stays positive: use no weighting here, or "
                 "check whether background subtraction pushed values below zero."
             )
     if n < k + 3:
         msgs.append(f"Only {n} data points for {k} parameters; estimates will be very uncertain.")
-    levels = len({tuple(row) for row in np.column_stack([data[v] for v in model.variables])})
+    design = np.column_stack([data[v] for v in model.variables])
+    if "substrate" in model.variables:
+        design = design[data["substrate"] > 0]  # the rate at [S] = 0 is 0 whatever the parameters
+    levels = len({tuple(row) for row in design})
     if levels < k:
         what = (f"different {model.variables[0]} concentrations" if len(model.variables) == 1
                 else "different combinations of " + " and ".join(model.variables) + " concentrations")
@@ -489,7 +504,7 @@ def _diagnostics(model: Model, data: dict, params: dict, stderr: dict,
         if not np.isfinite(se):
             msgs.append(
                 f"{p} cannot be determined from these data: changing it hardly changes the fitted "
-                f"curve, so no standard error or asymptotic confidence interval is reported. "
+                f"curve, so no standard error is reported. "
                 f"The model has more parameters than the data can support; prefer a simpler model."
             )
         i = list(params).index(p)
@@ -723,7 +738,8 @@ def fit(
         if undetermined:
             for p in undetermined:
                 ci_values[p] = (np.nan, np.nan)
-            names = " and ".join(undetermined)
+            names = undetermined[0] if len(undetermined) == 1 else \
+                ", ".join(undetermined[:-1]) + " and " + undetermined[-1]
             extra_notes.append(
                 f"{names} cannot be determined from these data, so the bootstrap refits (which start from "
                 f"the best fit) cannot show {'their' if len(undetermined) > 1 else 'its'} real uncertainty; "
@@ -839,7 +855,7 @@ def _bootstrap(model, data, popt, fitted, *, n_boot, seed, sigma):
             if rss < best_rss:
                 best, best_rss = p, rss
         if best is not None:
-            out[b] = best  # a failed resample stays NaN and is ignored
+            out[b] = _orient(model, best)  # a failed resample stays NaN and is ignored
     return out
 
 
