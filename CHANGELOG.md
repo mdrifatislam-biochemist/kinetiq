@@ -94,6 +94,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and validation notes (standard errors agree with R to 1.6e-4; the ryegrass `bottom` lower bound
   differs from R by 0.6% because R's bound lies outside the confidence region); "Getting help"
   section in the README; complete docstrings for the public functions; Python 3.14 tested.
+- Release check: the text 'nan' typed into the inhibitor column is no longer taken as 0 (only
+  truly empty cells are); `compare_models` keeps the units in each model's warnings; the Colab
+  notebook names the real reason when models could not be ranked.
 - Pre-release review: the app needs Streamlit 1.49 or newer (`width="stretch"`), so the minimum
   version is now 1.49; 'n/a', 'na' and dashes in the inhibitor column are no longer taken as 0 (they
   often mean "missing"), so that row is left out and named; `kinetiq app` listens only on this

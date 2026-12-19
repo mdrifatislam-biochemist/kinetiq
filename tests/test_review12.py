@@ -72,3 +72,29 @@ def test_7_validation_table_uses_three_decimals():
     weights = re.findall(r"(?:competitive|mixed) \((\d\.\d+)|; mixed (\d\.\d+)\)", " ".join(rows))
     weights = [a or b for a, b in weights]
     assert weights and all(len(w.split(".")[1]) == 3 for w in weights)
+
+
+# Round 13, problem 1 (changed fitted numbers): the text 'nan' in the inhibitor column was taken as 0.
+@pytest.mark.parametrize("marker", ["nan", "NaN", " nan "])
+def test_r13_1_nan_text_is_not_a_control(tmp_path, marker):
+    path = tmp_path / "inh.csv"
+    path.write_text("substrate,inhibitor,rate\n1,0,10\n2,0,18\n5,0,33\n10,0,50\n1,5,6\n2,5,12\n5,5,24\n10,5,38\n"
+                    f"20,{marker},30\n", encoding="utf-8")
+    df = kinetiq.read_data(path)
+    assert np.isnan(df["inhibitor"].iloc[-1]) and kinetiq.fit(df, "competitive").n == 8
+    assert not any("taken as 0" in n for n in df.attrs["notes"])
+
+
+# Round 13, problem 2: compare_models dropped the units from the warnings.
+def test_r13_2_compare_models_keeps_units_in_warnings():
+    df = kinetiq.read_data(ROOT / "examples" / "data" / "competitive_inhibition.csv")
+    _, fitted = kinetiq.compare_models(df, ["competitive", "mixed"])
+    far = [w for w in fitted["mixed"].warnings if "far above" in w]
+    assert far and "µM" in far[0]
+
+
+# Round 13, problem 3: the notebook blamed "too few points" when only one model could be fitted.
+def test_r13_3_colab_names_the_real_reason():
+    nb = json.loads((ROOT / "notebooks" / "kinetiq_colab.ipynb").read_text(encoding="utf-8"))
+    text = "".join("".join(c["source"]) for c in nb["cells"])
+    assert "could not be compared" in text

@@ -299,7 +299,9 @@ def _skipped_note(cells: list[tuple]) -> str:
 
 
 def _blank(cell) -> bool:
-    return cell is None or (isinstance(cell, float) and cell != cell) or str(cell).strip() in ("", "nan")
+    # Only truly empty cells. Text such as 'nan' or 'NaN' typed into the file is not blank: in the
+    # inhibitor column a blank means "no inhibitor", so such text must be reported, not taken as 0.
+    return cell is None or (isinstance(cell, float) and cell != cell) or str(cell).strip() == ""
 
 
 def normalise_columns(df: pd.DataFrame) -> pd.DataFrame:

@@ -1077,6 +1077,7 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
     models = [m for i, m in enumerate(models) if m.name not in {x.name for x in models[:i]}]
     # Every model must be fitted to exactly the same points, or AICc values are not comparable:
     # keep only rows that have a value in every column any of the models uses.
+    units = dict(getattr(data, "attrs", {}).get("units") or {})  # kept for the warnings of each fit
     data = as_data_dict(data)
     needed = {c for m in models for c in (*m.variables, _response_column(m)) if c in data}
     if needed:
@@ -1086,8 +1087,10 @@ def compare_models(data, models, **fit_kwargs) -> tuple[pd.DataFrame, dict[str, 
             fit_kwargs = {**fit_kwargs, "sigma": _check_sigma(fit_kwargs["sigma"], keep.size)[keep]}
     results, rows = {}, []
     for model in models:
+        frame = pd.DataFrame(data)
+        frame.attrs["units"] = units
         try:
-            res = fit(data, model, **fit_kwargs)
+            res = fit(frame, model, **fit_kwargs)
         except (RuntimeError, ValueError) as exc:
             rows.append({"model": model.name, "error": str(exc)})
             continue
