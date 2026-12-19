@@ -22,7 +22,7 @@ to your plate-reader or spectrophotometer data. In one command it gives you:
 - a single self-contained **HTML report** that records software versions and a checksum (SHA-256) of your
   data file, and a ready-to-adapt **Methods paragraph**.
 
-![Competitive inhibition fit produced by kinetiq](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/competitive_example.png)
+![Competitive inhibition fit produced by kinetiq](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/competitive_example.png?v=0.3.0)
 
 *Figure: kinetiq fit of the (simulated) competitive-inhibition example data set.*
 
@@ -62,7 +62,7 @@ kinetiq app
 The app opens in your web browser and runs on your own computer; your data stay on it.
 It uses exactly the same calculations as the command line.
 
-![The kinetiq app fitting published yeast alcohol dehydrogenase inhibition data](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/app.png)
+![The kinetiq app fitting published yeast alcohol dehydrogenase inhibition data](https://raw.githubusercontent.com/mdrifatislam-biochemist/kinetiq/main/docs/images/app.png?v=0.3.0)
 
 ## Installation
 
