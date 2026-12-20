@@ -9,6 +9,11 @@ connection is needed after installing (only the links to the DOI and GitHub need
 
 ## For users
 
+> **Code signing:** kinetiq has applied for free code signing by
+> [SignPath Foundation](https://signpath.org/) (certificate by SignPath Foundation, signing by
+> [SignPath.io](https://about.signpath.io/)). Until that is approved, the installer is unsigned.
+> See the [code signing policy](CODE_SIGNING_POLICY.md).
+
 1. Download `kinetiq-<version>-windows-setup.exe` from the
    [latest release](https://github.com/mdrifatislam-biochemist/kinetiq/releases/latest) (under *Assets*).
 2. Double-click it. No administrator password is needed: kinetiq is installed for your Windows
