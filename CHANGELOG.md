@@ -9,6 +9,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 - Code signing policy (`docs/CODE_SIGNING_POLICY.md`), linked from the README, in preparation for
   free code signing of the Windows installer by SignPath Foundation.
+- The Windows page and roadmap record the code signing status (not signed yet) and the options.
 
 ## [0.3.0] - 2026-12-19
 

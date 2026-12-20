@@ -74,10 +74,14 @@ Signing proves who published the installer and that it was not changed afterward
 certificate issued to a verified person or organisation, so it cannot be set up by the code alone.
 The options for an open-source project, cheapest first:
 
-1. **SignPath Foundation** (free for open-source projects, https://signpath.org). Apply with the
-   repository; after approval the installer is signed inside GitHub Actions, and the certificate is
-   held by SignPath, so no secret key is stored in this repository. The requirements (OSI licence,
-   public builds, a code-signing policy page) already fit kinetiq.
+1. **SignPath Foundation** (free for open-source projects, https://signpath.org). After approval the
+   installer is signed inside GitHub Actions, and the certificate is held by SignPath, so no secret
+   key is stored in this repository. kinetiq meets the formal requirements (OSI licence, public
+   builds, the code signing policy page), but the first application (December 2026) was declined
+   because the project was not yet widely known; reapply once it has more users and outside mentions.
+   **Microsoft Store** (also free): individual developer accounts cost nothing, and the Store signs
+   MSIX packages itself, so the Store version would install without a warning. This needs an MSIX
+   build in addition to the installer.
 2. **Certum "Open Source Code Signing"** certificate (low yearly fee; identity check with an ID card;
    the key lives on a smart card or in Certum's cloud signing service).
 3. **Azure Trusted Signing** (monthly fee; individual developers in some countries only).

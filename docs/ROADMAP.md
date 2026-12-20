@@ -72,7 +72,12 @@ From the QA & statistical audit of v0.1.0 (all six issues are now addressed):
 - [x] Simple web app (Streamlit): `kinetiq app`. Also the Google Colab notebook.
 - [x] Windows installer (`kinetiq-<version>-windows-setup.exe`), built and tested on GitHub Actions.
 - [x] Test the Windows program on a real Windows laptop (built and checked there in the 15th review).
-- [ ] Code signing: apply to the SignPath Foundation (free for open source); see docs/WINDOWS.md.
+- [x] Code signing, first try: applied to SignPath Foundation (20 Dec 2026); declined for now because
+      the project is new (they want stars, users, outside mentions). Reapply when kinetiq is more widely used.
+- [ ] Microsoft Store: free individual developer account (ID check), then an MSIX package that the
+      Store signs for free, so students install without a warning. See docs/WINDOWS.md.
+- [ ] Get users online: write to lecturers who teach enzyme kinetics practicals, post once on
+      r/labrats / r/biochemistry, register on bio.tools, a 2-minute demo video.
 - [ ] Put the app online (Streamlit Community Cloud) so people can use it without installing anything.
 - [ ] Ask 2–3 lab colleagues to try the app on their own data and write down what confused them.
 
