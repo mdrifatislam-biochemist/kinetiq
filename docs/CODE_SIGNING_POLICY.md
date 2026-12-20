@@ -1,7 +1,8 @@
 # Code signing policy
 
-> **Status:** kinetiq has not been approved for code signing yet. Until it is, the Windows installer is
-> unsigned (see [WINDOWS.md](WINDOWS.md) for what that means and how to check your download).
+> **Status:** the Windows installer is not code-signed yet. SignPath Foundation's free programme is for
+> projects with an established user base; kinetiq will apply again once it is more widely used. Until
+> then the installer is unsigned (see [WINDOWS.md](WINDOWS.md) for what that means and how to check your download).
 > This page describes the policy that applies once signing starts.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
